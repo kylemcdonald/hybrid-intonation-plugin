@@ -1,5 +1,9 @@
-// The gliding tuner from web/js/engine.js for harmonic sounds, with fixed storage so it can run on the audio thread.
-// tools/plugin_parity.mjs checks that both give the same pitches. Change them together.
+// The gliding tuner for harmonic sounds, with fixed storage so it can run on the audio thread.
+// It is a port of a JavaScript engine (web/js/engine.js in the project this folder comes from). tools/plugin_parity.mjs
+// there checks that both give the same pitches. Change them together.
+//
+// Each pair of notes has "wells" at the just ratios p:q, 1/(pq) deep. The tuner drops the notes into wells and,
+// where the wells disagree, settles for least squares.
 #pragma once
 #include <algorithm>
 #include <array>

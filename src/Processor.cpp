@@ -7,7 +7,7 @@ constexpr int tableSize = 2048, bands = 72;     // six bands an octave from 8 Hz
 constexpr double solveEvery = .02;              // seconds, as in tunePerformance
 constexpr int pedalCC = 64, bendRange = 48;     // semitones, the MPE default for member channels
 
-// The organ and voice from web/js/synth.js.
+// The organ and voice, as wavetables.
 struct Tables {
   std::vector<float> data = std::vector<float>((size_t) (2 * bands * (tableSize + 1)));
   Tables() {

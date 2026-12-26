@@ -1,6 +1,10 @@
 # Hybrid Intonation plugin
 
-The anchored gliding mode as an instrument plugin. Put it on a MIDI track and play. It has a simple organ and voice, and it can retune other synths.
+An instrument plugin (VST3, and AU on macOS) that tunes itself while you play. Each note moves toward simple frequency ratios with the notes around it, and the whole chord drifts back to concert pitch. It has a simple organ and voice, and it can retune other synths.
+
+![The plugin window, showing how many cents each note of a chord is bent](window.png)
+
+**[Download for macOS and Windows](https://github.com/kylemcdonald/hybrid-intonation-plugin/releases/latest)**. The release page has the install steps. Put it on a MIDI track and play.
 
 | Control | What it does |
 | --- | --- |
@@ -20,19 +24,16 @@ The anchored gliding mode as an instrument plugin. Put it on a MIDI track and pl
 - **MTS-ESP** needs no MIDI routing between tracks. Send the same notes to this plugin and to the synth. The synth has to follow tuning changes during a note, and not all of them do.
 - **MPE out** needs a host that records or routes a plugin's MIDI output with its channels and pitch bends intact. This has not been tested in Ableton Live. Turn on MPE for the receiving synth.
 
-## Return Time and the website
-
-On the website the pull toward A440 is spread over several settings and gets slower with the glide. The plugin uses the engine's `home` option instead, which gives an exact time. At the defaults the pitches stay within about 1 to 2 cents RMS of the website's gliding mode on the eight ordinary performances, and 4 on the two endless ones.
-
 ## Build
 
-    cmake -S plugin -B data/plugin/build -DCMAKE_BUILD_TYPE=Release
-    cmake --build data/plugin/build --config Release --parallel
-    ctest --test-dir data/plugin/build -C Release --output-on-failure
-    node tools/plugin_parity.mjs     # compares src/Tuner.h with web/js/engine.js on every performance
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --config Release --parallel
+    ctest --test-dir build -C Release --output-on-failure
 
-macOS needs Xcode, Windows needs Visual Studio with C++, and Linux needs the packages in JUCE's `docs/Linux Dependencies.md`. CMake downloads JUCE and MTS-ESP. The GitHub workflow `plugin.yml` builds, tests and packages the macOS and Windows versions.
+macOS needs Xcode, Windows needs Visual Studio with C++, and Linux needs the packages in JUCE's `docs/Linux Dependencies.md`. CMake downloads JUCE and MTS-ESP. Pushing a `v*` tag builds, tests and releases the macOS and Windows versions.
 
-Install by copying `Hybrid Intonation.vst3` to `/Library/Audio/Plug-Ins/VST3` (macOS) or `C:\Program Files\Common Files\VST3` (Windows). A downloaded macOS build is not notarized, so clear its quarantine flag first: `xattr -dr com.apple.quarantine "Hybrid Intonation.vst3"`.
+`src/Tuner.h` is the tuner. It has no dependencies. `test/parity.cpp` prints its pitches for a list of notes, to compare with the original JavaScript version.
 
-JUCE is used under the AGPLv3. Anyone you give the plugin to must be able to get its source, unless you have a JUCE licence.
+## Licence
+
+[AGPLv3](LICENSE), because it uses [JUCE](https://juce.com) under that licence. Retuning other synths uses ODDSound's [MTS-ESP](https://github.com/ODDSound/MTS-ESP).
