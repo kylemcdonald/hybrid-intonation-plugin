@@ -44,14 +44,21 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with: { name: 'Hybrid-Intonation-${{ matrix.name }}', path: dist }
+  max-for-live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node m4l/build.mjs && git diff --exit-code # the device in the repo is what the source builds
+      - run: node m4l/test.mjs
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, max-for-live]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "Hybrid Intonation $GITHUB_REF_NAME" --notes-file RELEASE.md
+      - run: cp "m4l/Hybrid Intonation.amxd" dist/Hybrid-Intonation.amxd
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.amxd --verify-tag --title "Hybrid Intonation $GITHUB_REF_NAME" --notes-file RELEASE.md
         env: { GH_TOKEN: '${{ github.token }}' }

@@ -4,6 +4,8 @@ An instrument plugin (VST3, and AU on macOS) that tunes itself while you play. E
 
 ![The plugin window, showing how many cents each note of a chord is bent](window.png)
 
+**Using Ableton Live with your own synth?** Get the [Max for Live device](m4l/README.md) instead. It goes right before any MPE synth and bends the notes on their way in.
+
 **[Download for macOS and Windows](https://github.com/kylemcdonald/hybrid-intonation-plugin/releases/latest)**. The release page has the install steps. Put it on a MIDI track and play.
 
 | Control | What it does |
@@ -22,6 +24,7 @@ An instrument plugin (VST3, and AU on macOS) that tunes itself while you play. E
 ## Playing your own synths
 
 - **MTS-ESP** needs no MIDI routing between tracks. Send the same notes to this plugin and to the synth. The synth has to follow tuning changes during a note, and not all of them do.
+- **In Ableton Live**, the [Max for Live device](m4l/README.md) is the simplest way. It needs no routing.
 - **MPE out** needs a host that records or routes a plugin's MIDI output with its channels and pitch bends intact. This has not been tested in Ableton Live. Turn on MPE for the receiving synth.
 
 ## Build
