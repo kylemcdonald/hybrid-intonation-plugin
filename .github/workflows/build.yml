@@ -30,7 +30,7 @@ jobs:
       - name: Validate
         run: |
           curl -fsSL -o p.zip "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_${{ matrix.name }}.zip"
-          unzip -q p.zip
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -y p.zip > /dev/null; else unzip -q p.zip; fi
           "./${{ matrix.validator }}" --strictness-level 10 --validate "$(pwd)/build/HybridIntonation_artefacts/Release/VST3/Hybrid Intonation.vst3"
       - name: Package
         run: |
