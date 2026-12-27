@@ -7,7 +7,7 @@ else()
   set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>") # no Visual C++ runtime to install
-project(HybridIntonation VERSION 1.2.1 LANGUAGES C CXX)
+project(HybridIntonation VERSION 1.3.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()

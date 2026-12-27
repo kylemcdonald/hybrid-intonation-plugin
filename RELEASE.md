@@ -1,4 +1,15 @@
-**Changed in 1.2.1:** the Dry/Wet control is now called **Amount** in the plugin, the Logic MIDI effect, the Max for Live device and the browser version. It does the same thing. The browser version now starts with the sine sound and has Attack and Release controls.
+## New in 1.3.0: better tuning
+
+The tuner's settings now come from playing 1,265 pieces of real music through it: chorales, Renaissance vocal music, string quartets, classical piano, pop and jazz. On music that took no part in the choice, by a model of hearing:
+
+- It removes 12% of all beating compared with equal temperament. It was 5%. Much of the rest belongs to the chords themselves.
+- It beats more than equal temperament 2% of the time. It was 12%.
+- Suspended chords and stacks of fifths, such as C F G D, now get pure fifths.
+- Held notes move less. New notes fit around them, so you will hear Bend Time less often.
+
+With Return Time at Never, the pitch can wander further than before. Projects made with an earlier version will sound a little different.
+
+This applies to the plugin, the Logic MIDI effect and the Max for Live device. The controls are the same.
 
 **[Try it in your browser](https://kylemcdonald.github.io/hybrid-intonation-plugin/)** first. Nothing to install.
 
