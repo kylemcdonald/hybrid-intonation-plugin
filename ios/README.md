@@ -7,7 +7,7 @@ An Audio Unit v3 MIDI effect that tunes chords as you play. It has no sound. It 
 1. Install the app and open it once, so that hosts can find the Audio Unit.
 2. In a host that takes Audio Unit MIDI effects, such as AUM, add Hybrid Intonation and send your keyboard to it.
 3. Send its MIDI output to an MPE synth, on all channels. Turn MPE on in the synth, with a per-note bend range of 48 semitones. Don't also send the keyboard straight to the synth.
-4. Hold C, E and G and sweep Dry/Wet. The E should move by about 10 cents.
+4. Hold C, E and G and sweep Amount. The E should move by about 10 cents.
 
 The window shows how many cents each note is bent. The controls match the [plugin](../README.md). Return Time all the way up means never. Up to 15 notes sound at once. Expression from an MPE controller stays with its note. If the synth was connected late and bends by the wrong amount, press Reset pitch, which sends the MPE setup again.
 

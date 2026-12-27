@@ -1,5 +1,5 @@
 // Plays the synth without a browser. Checks its pitch, loudness and speed. "node test.mjs all folder" also writes what it plays.
-import fs from 'fs'; import { fileURLToPath } from 'url'; import path from 'path'; import { spawn } from 'child_process'; import { body, hall, bowing } from './rooms.js';
+import fs from 'fs'; import { fileURLToPath } from 'url'; import path from 'path'; import { spawn } from 'child_process'; import { body, hall, bowing, NATURAL } from './rooms.js';
 const here = path.dirname(fileURLToPath(import.meta.url)), rate = 48000, code = fs.readFileSync(here + '/tuner.js', 'utf8') + '\n' + fs.readFileSync(here + '/synth.js', 'utf8');
 const KINDS = ['sine', 'strings', 'woodwind', 'brass'], only = process.argv[2] ?? 'all', folder = process.argv[3], GAIN = .75; // app.js has the same gain
 if (only === 'all') { // one process for each instrument
@@ -10,7 +10,7 @@ let failures = 0; const check = (ok, what) => { console.log((ok ? 'ok    ' : 'FA
 function rig(kind, settings = {}) {
   const posts = []; let Made, frame = 0; const scope = { sampleRate: rate, AudioWorkletProcessor: class { constructor() { this.port = { postMessage: m => posts.push(m) }; } }, registerProcessor: (_, C) => Made = C };
   new Function('scope', 'with(scope){(function(){' + code + '\n})()}')(new Proxy(scope, { has: (o, k) => k in o || k === 'currentTime', get: (o, k) => k === 'currentTime' ? frame / rate : o[k] }));
-  const p = new Made(), send = m => p.port.onmessage({ data: m }), tracks = [[], [], [], []]; send({ trim }); send({ kind }); send(settings); let worst = 0;
+  const p = new Made(), send = m => p.port.onmessage({ data: m }), tracks = [[], [], [], []]; send({ trim }); send({ kind }); send(NATURAL[kind]); send(settings); let worst = 0;
   return { send, posts, tracks, get worst() { return worst; }, run(seconds) { let spent = 0, blocks = Math.round(seconds * rate / 128); for (let b = 0; b < blocks; b++) { const o = [[new Float32Array(128), new Float32Array(128)], [new Float32Array(128)], [new Float32Array(128)]], s = performance.now(); p.process([], o); const d = performance.now() - s; spent += d; worst = Math.max(worst, d); frame += 128; [o[0][0], o[0][1], o[1][0], o[2][0]].forEach((x, i) => tracks[i].push(x)); } return spent / (seconds * 1000); } };
 }
 const join = list => { const out = new Float32Array(list.length * 128); list.forEach((x, i) => out.set(x, i * 128)); return out; };
@@ -26,15 +26,18 @@ function cents(x, key, h, a, b) { const f = 440 * 2 ** ((key - 69) / 12) * h, n 
   let sum = 0, last = phase(a * rate | 0); const hop = .02, count = Math.round((b - a) / hop); for (let i = 1; i <= count; i++) { const q = phase((a + i * hop) * rate | 0); let d = q - last; d -= 2 * Math.PI * Math.round(d / 2 / Math.PI); sum += d; last = q; } return 1200 * Math.log2(1 + sum / 2 / Math.PI / (count * hop) / f); }
 function wav(file, [l, r]) { const n = l.length, b = Buffer.alloc(44 + n * 4); b.write('RIFF'); b.writeUInt32LE(36 + n * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40); for (let i = 0; i < n; i++) { b.writeInt16LE(Math.max(-1, Math.min(1, l[i])) * 32767 | 0, 44 + i * 4); b.writeInt16LE(Math.max(-1, Math.min(1, r[i])) * 32767 | 0, 46 + i * 4); } fs.writeFileSync(file, b); }
 
+// The string players wander at random, so one take can land a couple of cents off. Strings are averaged over several takes.
+const TAKES = only === 'strings' ? 8 : 1, mean = list => list.reduce((a, b) => a + b) / list.length;
 const wet = hall(rate), room = pair => pair.map((x, c) => { const y = fold(x, wet[c]); return x.map((v, i) => GAIN * (v + .22 * y[i])); });
 for (const kind of [only]) {
-  const r = rig(kind, { home: Infinity }); r.run(.05); [60, 64, 67].forEach((key, i) => r.send({ on: i + 1, key, vel: 90 })); r.run(4.4); [1, 2, 3].forEach(i => r.send({ off: i })); r.run(1.5);
-  const out = heard(r), x = out[0], c = [60, 64, 67].map(k => cents(x, k, 1, .8, 4)), shown = r.posts.filter(m => m.notes?.length === 3).at(-1).notes.map(v => v[2]);
+  const takes = Array.from({ length: TAKES }, () => { const r = rig(kind, { home: Infinity }); r.run(.05); [60, 64, 67].forEach((key, i) => r.send({ on: i + 1, key, vel: 90 })); r.run(4.4); [1, 2, 3].forEach(i => r.send({ off: i })); r.run(1.5);
+    const x = heard(r)[0]; return { x, c: [60, 64, 67].map(k => cents(x, k, 1, .8, 4)), shown: r.posts.filter(m => m.notes?.length === 3).at(-1).notes.map(v => v[2]) }; });
+  const { x, shown } = takes[0], c = [0, 1, 2].map(i => mean(takes.map(t => t.c[i])));
   check(Math.abs(c[1] - c[0] + 13.69) < 1.7 && Math.abs(c[2] - c[0] - 1.96) < 1.7, `${kind}: C major sounds just, third ${(c[1] - c[0]).toFixed(2)}, fifth ${(c[2] - c[0]).toFixed(2)}`);
   check(c.every((v, i) => Math.abs(v - shown[i]) < 1.7), `${kind}: the display shows what sounds (${shown.map(v => v.toFixed(1))} and ${c.map(v => v.toFixed(1))})`);
   check(rms(cut(x, 5.6, 5.9)) < 1e-4, `${kind}: silent after release`);
-  const loud = [], peak = []; for (const key of [40, 48, 55, 60, 64, 69, 76, 84]) { const q = rig(kind); q.send({ on: 1, key, vel: 90 }); q.run(1.2); const y = heard(q); loud.push(dB(Math.hypot(rms(cut(y[0], .4, 1.1)), rms(cut(y[1], .4, 1.1))))); }
-  const mean = loud.reduce((a, b) => a + b) / loud.length; check(Math.max(...loud) - Math.min(...loud) < 11, `${kind}: loudness by note ${loud.map(v => v.toFixed(0))} dB, mean ${mean.toFixed(1)}`);
+  const loud = [], peak = []; for (const key of [40, 48, 55, 60, 64, 69, 76, 84]) loud.push(dB(Math.sqrt(mean(Array.from({ length: TAKES }, () => { const q = rig(kind); q.send({ on: 1, key, vel: 90 }); q.run(1.2); const y = heard(q); return rms(cut(y[0], .4, 1.1)) ** 2 + rms(cut(y[1], .4, 1.1)) ** 2; })))));
+  check(Math.max(...loud) - Math.min(...loud) < 11, `${kind}: loudness by note ${loud.map(v => v.toFixed(0))} dB, mean ${mean(loud).toFixed(1)}`);
   if (folder) for (const key of [48, 60, 72]) { const q = rig(kind); q.send({ on: 1, key, vel: 90 }); q.run(1.2); const y = heard(q)[0], f = 440 * 2 ** ((key - 69) / 12); const h = []; for (let n = 1; n <= 12; n++) { let re = 0, im = 0; const N = .5 * rate; for (let i = 0; i < N; i++) { const w = 1 - Math.cos(2 * Math.PI * i / N); re += y[.6 * rate + i | 0] * w * Math.cos(2 * Math.PI * f * n * i / rate); im += y[.6 * rate + i | 0] * w * Math.sin(2 * Math.PI * f * n * i / rate); } h.push(dB(Math.hypot(re, im))); } const m = Math.max(...h); console.log(`      harmonics of key ${key}: ${h.map(v => (v - m).toFixed(0)).join(' ')}`); }
   const big = rig(kind); big.run(.1); [36, 43, 48, 52, 55, 60, 64, 67, 72, 76, 79, 84].forEach((key, i) => big.send({ on: i + 1, key, vel: 115 })); const load = big.run(3), y = room(heard(big)), top = Math.max(...y.map(z => z.reduce((m, v) => Math.max(m, Math.abs(v)), 0)));
   check(top < 1.4, `${kind}: 12 loud notes peak, before the limiter, at ${top.toFixed(2)}, using ${(load * 100).toFixed(1)}% of a core, slowest block ${big.worst.toFixed(2)} ms of 2.67`);
@@ -42,4 +45,10 @@ for (const kind of [only]) {
 }
 if (only === 'brass') { const r = rig('brass'); r.send({ on: 1, key: 60, vel: 90 }); r.run(.5); r.send({ kind: 'strings' }); r.run(.5); r.send({ off: 1 }); r.run(1.5); check(rms(cut(heard(r)[0], 2.3, 2.45)) < 1e-4, 'Changing instrument under a held note leaves nothing stuck'); }
 if (only === 'sine') { const r = rig('sine', { wet: 0 }); r.run(.3); [60, 64, 67].forEach((key, i) => r.send({ on: i + 1, key, vel: 90 })); r.run(2); const x = heard(r)[0]; check([60, 64, 67].every(k => Math.abs(cents(x, k, 1, .8, 1.8)) < .1), '0% wet is equal temperament'); }
+{ // attack and release take the time they show, and nothing swells after the release
+  const level = (x, t) => rms(cut(x, t, t + .06)), play = (settings, hold, after, keys = [48, 52, 55, 60, 64, 67]) => { const r = rig(only, { wet: 0, ...settings }); r.run(.05); keys.forEach((key, i) => r.send({ on: i + 1, key, vel: 90 })); r.run(hold); keys.forEach((_, i) => r.send({ off: i + 1 })); r.run(after); return heard(r)[0]; };
+  const slow = Array.from({ length: TAKES * 3 }, () => play({ attack: 1.5 }, 4, .1, [60])), at = t => Math.sqrt(mean(slow.map(x => level(x, t) ** 2))), end = Math.sqrt(mean([3, 3.2, 3.4, 3.6, 3.8].map(t => at(t) ** 2))), up = at(1.55) / end; check(at(.15) / end < .1 && up > .65 && up < 1.2, `${only}: 1.5 s attack is at ${(up * 100).toFixed(0)}% after 1.5 s`);
+  const tail = play({ release: 2 }, 1.5, 3), full = level(tail, 1.45), fall = [.1, .4, .8, 1.2, 1.6, 2, 2.5].map(t => level(tail, 1.55 + t) / full); check(fall.every((v, i) => v < (i ? fall[i - 1] * 1.15 : 1.25)) && fall[5] > .03 && fall[5] < .25, `${only}: 2 s release fades through ${fall.map(v => (v * 100).toFixed(0)).join(' ')}%`);
+  const q = rig(only, { release: 6 }); let id = 0, load = 0; for (let i = 0; i < 40; i++) { q.send({ on: ++id, key: 48 + i * 5 % 29, vel: 100 }); q.run(.05); q.send({ off: id }); load = Math.max(load, q.run(.05)); } const y = room(heard(q)); check(load < .6 && y.every(z => z.every(v => Math.abs(v) < 1.4)), `${only}: fast notes with a 6 s release use at most ${(load * 100).toFixed(0)}% of a core`);
+}
 process.exit(failures ? 1 : 0);

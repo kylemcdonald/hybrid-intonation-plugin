@@ -44,3 +44,6 @@ export function hall(rate, seconds = 2.1) {
   }
   return out;
 }
+
+// How long each instrument takes to speak and to fade, in seconds, until the sliders are moved
+export const NATURAL = { sine: { attack: .06, release: .35 }, strings: { attack: .16, release: .39 }, woodwind: { attack: .08, release: .18 }, brass: { attack: .09, release: .23 } };

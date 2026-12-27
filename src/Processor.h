@@ -33,7 +33,7 @@ public:
   void setStateInformation(const void*, int) override;
 
   juce::AudioProcessorValueTreeState params;
-  // For the display: sounding key and the bend it gets, after Dry/Wet.
+  // For the display: sounding key and the bend it gets, after Amount.
   struct Shown { std::atomic<int> key { -1 }; std::atomic<float> cents { 0 }; };
   std::array<Shown, hybrid::Tuner::maxVoices> shown;
   enum class Mts { off, on, missing, taken };

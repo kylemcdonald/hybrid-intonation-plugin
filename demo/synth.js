@@ -41,12 +41,12 @@ function makeTables(spectrum, rate) {
   return data;
 }
 
-// attack and release in seconds; drift: how far, in cents, a player wanders; vibrato: cents, rate, seconds before it starts
+// drift: how far, in cents, a player wanders; vibrato: cents, rate, seconds before it starts
 const KINDS = {
-  sine: { gain: .27, attack: .016, release: .09, players: 1, drift: 0, vibrato: [0, 5, 0], out: 0 },
-  strings: { gain: .25, attack: .042, release: .10, players: 3, drift: 1.1, vibrato: [5.5, 5.5, .35], out: 1 },
-  woodwind: { gain: .20, attack: .020, release: .045, players: 1, drift: .5, vibrato: [.8, 4.6, .6], out: 0 },
-  brass: { gain: .16, attack: .024, release: .06, players: 1, drift: .5, vibrato: [2.2, 5.1, .7], out: 0 },
+  sine: { gain: .27, players: 1, drift: 0, vibrato: [0, 5, 0], out: 0 },
+  strings: { gain: .25, players: 3, drift: 1.1, vibrato: [5.5, 5.5, .35], out: 1 },
+  woodwind: { gain: .20, players: 1, drift: .5, vibrato: [.8, 4.6, .6], out: 0 },
+  brass: { gain: .16, players: 1, drift: .5, vibrato: [2.2, 5.1, .7], out: 0 },
 };
 
 class Voice {
@@ -63,7 +63,7 @@ class Voice {
 
 class Hybrid extends AudioWorkletProcessor {
   constructor() {
-    super(); this.tuner = new Tuner(); this.tuner.reset(); this.voices = []; this.kind = 'strings'; this.wet = this.goal = 1; this.blocks = 0; this.vib = 0; this.room = 1; this.trim = null;
+    super(); this.tuner = new Tuner(); this.tuner.reset(); this.voices = []; this.kind = 'sine'; this.attack = .06; this.release = .35; this.wet = this.goal = 1; this.blocks = 0; this.vib = 0; this.room = 1; this.trim = null;
     this.tables = {}; for (const k in SPECTRUM) this.tables[k] = makeTables(SPECTRUM[k], sampleRate);
     this.port.onmessage = ({ data: m }) => this.message(m); this.port.postMessage({ ready: true });
   }
@@ -78,7 +78,7 @@ class Hybrid extends AudioWorkletProcessor {
       for (const v of this.voices.filter(v => v.held)) { v.held = false; v.fast = true; this.voices.push(new Voice(v.id, v.key, v.vel * 127, m.kind)); }
     } else if (m.reset) { for (const v of [...T.v]) this.end(v.id, now); T.reset(); T.t = now; }
     else if (m.trim) this.trim = m.trim;
-    else { if ('wet' in m) this.goal = m.wet; for (const k of ['glide', 'home', 'snap', 'seven']) if (k in m) T[k] = m[k]; }
+    else { if ('wet' in m) this.goal = m.wet; for (const k of ['glide', 'home', 'snap', 'seven']) if (k in m) T[k] = m[k]; for (const k of ['attack', 'release']) if (k in m) this[k] = m[k]; }
   }
   end(id, now) { this.tuner.noteOff(id, now); for (const v of this.voices) if (v.id === id) v.held = false; }
 
@@ -88,24 +88,27 @@ class Hybrid extends AudioWorkletProcessor {
     this.wet += (this.goal - this.wet) * (1 - Math.exp(-dt / .03)); if (Math.abs(this.goal - this.wet) < 1e-4) this.wet = this.goal;
     this.vib += dt;
     // Leave headroom for big chords, as players in an ensemble do.
-    let count = 0; for (const v of this.voices) if (v.held) count++;
-    const from = this.room; this.room += (Math.max(1, count) ** -.5 - this.room) * (1 - Math.exp(-dt / .08));
+    let count = 0; for (const v of this.voices) count += v.held ? 1 : v.fast ? 0 : v.env * v.env;
+    this.room += (Math.max(1, count) ** -.5 - this.room) * (1 - Math.exp(-dt / .08));
     const lam = {}; for (const t of T.v) lam[t.id] = t.lam;
-    for (const v of this.voices) this.sound(v, lam[v.id], dt, n, from, L, R, cello, violin);
+    for (const v of this.voices) this.sound(v, lam[v.id], dt, n, L, R, cello, violin);
     this.voices = this.voices.filter(v => v.held || v.env > 1e-4);
+    // With a long release, fade the quietest ringing notes early so that they can't pile up.
+    const ringing = this.voices.filter(v => !v.held && !v.fast); if (ringing.length > 14) ringing.sort((a, b) => a.env - b.env).slice(0, ringing.length - 14).forEach(v => v.fast = true);
     if (this.blocks % 8 === 0) this.port.postMessage({ t: now, centre: T.R * this.wet, notes: T.v.map(v => [v.id, v.key, v.lam * this.wet]) });
     return true;
   }
 
-  sound(v, lam, dt, n, room, L, R, cello, violin) {
+  sound(v, lam, dt, n, L, R, cello, violin) {
     const K = v.K, kind = v.kind; v.age += dt; if (lam !== undefined) v.cents = lam * this.wet;
-    // Two smoothers in a row give an S-shaped attack.
-    const speed = v.held ? K.attack * mix(1.5, .75, v.vel) : v.fast ? .03 : K.release, a = 1 - Math.exp(-dt / speed), goal = v.held ? 1 : 0;
+    if (v.held) v.room = this.room; // a note that rings on keeps its level, or it would swell when the others stop
+    // Two smoothers in a row give an S-shaped attack. They cover 90% of the way in 3.89 time constants, and that is the time the sliders show.
+    const speed = v.held ? this.attack / 3.89 * mix(1.5, .75, v.vel) : v.fast ? .03 : this.release / 3.89, a = 1 - Math.exp(-dt / speed), goal = v.held ? 1 : 0;
     v.soft += (goal - v.soft) * a; const env0 = v.env; v.env += (v.soft - v.env) * a;
     const breath = 1 + (kind === 'sine' ? 0 : .035 * Math.sin(v.age * 7.1 + v.key) * Math.sin(v.age * 2.3 + v.id));
     // A brass or bowed attack speaks up and then settles.
     const push = kind === 'brass' ? .28 * Math.exp(-v.age / .16) : kind === 'strings' ? .12 * Math.exp(-v.age / .2) : 0;
-    const loud = K.gain * (K.out && this.trim ? this.trim[v.key] : v.even) * (.35 + .75 * v.vel) * breath, amp0 = v.last, amp1 = v.last = loud * v.env * (1 + push) * this.room;
+    const loud = K.gain * (K.out && this.trim ? this.trim[v.key] : v.even) * (.35 + .75 * v.vel) * breath, amp0 = v.last, amp1 = v.last = loud * v.env * (1 + push) * v.room;
     const goalBright = kind === 'brass' ? v.env * (.3 + .5 * v.vel + push) : kind === 'strings' ? v.env * (.38 + .4 * v.vel + push) : v.env * (.12 + .75 * v.vel);
     const bright0 = v.bright, bright1 = v.bright = clamp(goalBright, 0, .999) * (LEVELS - 1);
     const [depth, rate, wait] = K.vibrato, swell = clamp((v.age - wait) / .7, 0, 1) * depth;

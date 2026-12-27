@@ -30,11 +30,13 @@
   <canvas id="trace" role="img" aria-label="How far each sounding note is bent, in cents, over the last seconds"></canvas>
   <p id="chord" aria-live="off"></p>
 </main>
-<section id="dials" aria-label="Tuning">
-  <label title="0% is equal temperament with no bending. 100% is hybrid intonation."><span>Dry/Wet</span><output></output><input type="range" data-id="wet" min="0" max="1" step="any"></label>
+<section id="dials" aria-label="Controls">
+  <label title="0% is equal temperament with no bending. 100% is hybrid intonation."><span>Amount</span><output></output><input type="range" data-id="wet" min="0" max="1" step="any"></label>
   <label title="How long held notes take to move when new notes change the harmony."><span>Bend Time</span><output></output><input type="range" data-id="glide" min="0" max="1" step="any"></label>
   <label title="How long the sounding notes take to drift back to concert pitch together. All the way up is never."><span>Return Time</span><output></output><input type="range" data-id="home" min="0" max="1" step="any"></label>
   <label title="Notes this new jump straight to a new pitch, so a loosely played chord settles at once."><span>Chord Window</span><output></output><input type="range" data-id="snap" min="0" max="1" step="any"></label>
+  <label title="How long a note takes to swell to full level. Louder notes are a little quicker. Double-click for the instrument's own."><span>Attack</span><output></output><input type="range" data-id="attack" min="0" max="1" step="any"></label>
+  <label title="How long a note takes to fade once you let go. Double-click for the instrument's own."><span>Release</span><output></output><input type="range" data-id="release" min="0" max="1" step="any"></label>
 </section>
 <section id="bar" aria-label="Keyboard controls">
   <button id="down" aria-label="Octave down">◀</button>

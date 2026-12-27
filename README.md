@@ -14,7 +14,7 @@ An instrument plugin (VST3, and AU on macOS) that tunes itself while you play. E
 
 | Control | What it does |
 | --- | --- |
-| **Dry/Wet** | Scales every bend. 0% is equal temperament with no pitch bend, 100% is hybrid intonation. |
+| **Amount** | Scales every bend. 0% is equal temperament with no pitch bend, 100% is hybrid intonation. |
 | **Bend Time** | How long held notes take to move when new notes change the harmony. New notes start in tune. The tuner resists change a little, so a bend takes roughly 1.4 times the label. |
 | **Return Time** | How long the bend takes to shrink to 37% of its size. All sounding notes return together, so intervals stay pure and it is the chord's average that reaches zero. All the way up is Never. |
 | **Chord Window** | Notes younger than this jump to a new pitch, whatever Bend Time says, so a loosely played chord settles at once. |

@@ -1,4 +1,4 @@
-import { body, hall, bowing } from './rooms.js';
+import { body, hall, bowing, NATURAL } from './rooms.js';
 const $ = id => document.getElementById(id), root = document.documentElement;
 const NAMES = 'C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' '), name = k => NAMES[k % 12] + (Math.floor(k / 12) - 1), BLACK = [1, 3, 6, 8, 10];
 const COLOR = NAMES.map((_, i) => `oklch(.8 .125 ${(i * 30 + 235) % 360})`); // a note has the same colour on its key and in the display
@@ -6,7 +6,7 @@ const signed = c => { const n = Math.round(c); return n > 0 ? '+' + n : n < 0 ? 
 const css = n => getComputedStyle(root).getPropertyValue(n).trim(), INK = css('--ink'), MUTE = css('--mute'), LINE = css('--line');
 
 // ---- sound
-let ctx, node, starting; const settings = { wet: 1, glide: .15, home: 4, snap: .14, seven: false }; let kind = 'strings';
+let ctx, node, starting; const settings = { wet: 1, glide: .15, home: 4, snap: .14, seven: false, ...NATURAL.sine }; let kind = 'sine';
 const code = Promise.all(['tuner.js', 'synth.js'].map(f => fetch(f).then(r => { if (!r.ok) throw Error(`Could not load ${f}`); return r.text(); }))); code.catch(() => {});
 const send = m => node?.port.postMessage(m);
 async function start() {
@@ -42,17 +42,17 @@ $('hold').onclick = e => { latch = !latch; pressed(e.currentTarget, latch); letG
 function panic() { for (const s of [...held.keys()]) release(s); pedal = false; letGo(); }
 addEventListener('blur', panic); document.addEventListener('visibilitychange', () => { if (document.hidden) { stopExample(); latch = false; pressed($('hold'), false); panic(); } });
 
-// ---- controls. The four ranges curve the same way as in the plugin.
+// ---- controls. The four tuning ranges curve the same way as in the plugin.
 const NEVER = 60, curve = (lo, hi, middle) => { const k = Math.log(.5) / Math.log((middle - lo) / (hi - lo)); return { to: p => lo + (hi - lo) * p ** (1 / k), from: v => ((v - lo) / (hi - lo)) ** k }; };
 const time = v => v >= NEVER * .999 ? 'Never' : v < .9995 ? Math.round(v * 1000) + ' ms' : v.toFixed(v < 10 ? 2 : 1) + ' s';
-const RANGE = { wet: { to: p => p, from: v => v, text: v => Math.round(v * 100) + '%' }, glide: { ...curve(0, 5, .3), text: time }, home: { ...curve(.1, NEVER, 4), text: time }, snap: { ...curve(0, 1, .2), text: time } };
-const inputs = Object.fromEntries([...document.querySelectorAll('#dials input')].map(i => [i.dataset.id, i])), defaults = { ...settings };
+const RANGE = { wet: { to: p => p, from: v => v, text: v => Math.round(v * 100) + '%' }, glide: { ...curve(0, 5, .3), text: time }, home: { ...curve(.1, NEVER, 4), text: time }, snap: { ...curve(0, 1, .2), text: time }, attack: { ...curve(.005, 3, .2), text: time }, release: { ...curve(.02, 6, .5), text: time } };
+const inputs = Object.fromEntries([...document.querySelectorAll('#dials input')].map(i => [i.dataset.id, i])), defaults = { ...settings }, moved = new Set(); // attack and release follow the instrument until you move them
 function show(id) { const i = inputs[id], p = RANGE[id].from(settings[id] === Infinity ? NEVER : settings[id]); i.value = p; i.style.setProperty('--at', p * 100 + '%'); const text = RANGE[id].text(settings[id]); i.parentElement.querySelector('output').textContent = text; i.setAttribute('aria-valuetext', text); }
 function set(id, v) { settings[id] = id === 'home' && v >= NEVER * .999 ? Infinity : v; show(id); send({ [id]: settings[id] }); if (id === 'wet') pressed($('equal'), v === 0); }
-for (const [id, i] of Object.entries(inputs)) { i.oninput = () => set(id, RANGE[id].to(+i.value)); i.ondblclick = () => set(id, defaults[id]); i.onkeydown = e => { const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (d) { e.preventDefault(); set(id, RANGE[id].to(Math.min(1, Math.max(0, +i.value + d * .02)))); } }; show(id); }
+for (const [id, i] of Object.entries(inputs)) { i.oninput = () => { moved.add(id); set(id, RANGE[id].to(+i.value)); }; i.ondblclick = () => { moved.delete(id); set(id, NATURAL[kind][id] ?? defaults[id]); }; i.onkeydown = e => { const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (d) { e.preventDefault(); moved.add(id); set(id, RANGE[id].to(Math.min(1, Math.max(0, +i.value + d * .02)))); } }; show(id); }
 let before = 1; $('equal').onclick = () => { if (settings.wet > 0) { before = settings.wet; set('wet', 0); } else set('wet', before); };
 $('seven').onclick = e => { settings.seven = !settings.seven; pressed(e.currentTarget, settings.seven); send({ seven: settings.seven }); };
-const sounds = [...$('sounds').children]; function choose(k) { kind = k; sounds.forEach(b => pressed(b, b.dataset.kind === k)); send({ kind }); }
+const sounds = [...$('sounds').children]; function choose(k) { kind = k; sounds.forEach(b => pressed(b, b.dataset.kind === k)); send({ kind }); for (const id of ['attack', 'release']) if (!moved.has(id)) set(id, NATURAL[k][id]); }
 for (const b of sounds) b.onpointerdown = b.onclick = () => choose(b.dataset.kind); choose(kind);
 
 // ---- example: common tones are held, so you can watch them bend as the chord changes around them
@@ -144,7 +144,7 @@ function drawTrace() {
   // Labels at the right edge, pushed apart where they would overlap
   const tags = now.map(([, k, c]) => ({ k, c, y: Y(c) })).sort((a, b) => a.y - b.y || b.k - a.k), gap = Math.min(21, (h - 16) / Math.max(1, tags.length)); for (let n = 0; n < 12; n++) for (let i = 1; i < tags.length; i++) { const d = gap - (tags[i].y - tags[i - 1].y); if (d > .01) { tags[i].y += d / 2; tags[i - 1].y -= d / 2; } }
   if (tags.length) { const up = Math.min(0, h - 12 - tags.at(-1).y); tags.forEach(q => q.y += up); const down = Math.max(0, 12 - tags[0].y); tags.forEach(q => q.y += down); }
-  for (const q of tags) { g.strokeStyle = g.fillStyle = COLOR[q.k % 12]; g.lineWidth = 1; g.beginPath(); g.moveTo(R + 5, Y(q.c)); g.lineTo(R + 14, q.y); g.stroke(); g.beginPath(); g.arc(R, Y(q.c), 5, 0, 7); g.fill(); g.font = `650 ${w < 500 ? 13 : 16}px Schibsted`; g.fillText(`${name(q.k)} ${signed(q.c)}`, R + 18, q.y + 1); }
+  for (const q of tags) { g.strokeStyle = g.fillStyle = COLOR[q.k % 12]; g.lineWidth = 1; g.beginPath(); g.moveTo(R + 5, Y(q.c)); g.lineTo(R + 14, q.y); g.stroke(); g.beginPath(); g.arc(R, Y(q.c), 5, 0, 7); g.fill(); g.font = `650 ${Math.max(9, Math.min(w < 500 ? 13 : 16, gap))}px Schibsted`; g.fillText(`${name(q.k)} ${signed(q.c)}`, R + 18, q.y + 1); }
   if (!now.length && !lines.size) { g.fillStyle = MUTE; g.textAlign = 'center'; g.font = '16px Schibsted'; g.fillText('Hold a chord to see how far each note bends', (L + R) / 2, h / 2 - 16); }
   const r = h < 110 ? '' : ratio(now); $('chord').innerHTML = r ? '<small>Frequencies</small> ' + r : '';
 }

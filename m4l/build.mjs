@@ -41,7 +41,7 @@ const halt=obj('t b b',1,['bang','bang'],720,600); wire(js,3,halt); wire(halt,1,
 let py=20; const control=(b,message,name,values)=>{ const id=box({...b,varname:message,parameter_enable:1,patching_rect:[1020,py,60,48],presentation:1,saved_attribute_attributes:{valueof:{parameter_longname:name,parameter_shortname:name,parameter_initial_enable:1,...values}}})
   parameters[id]=[name,name,0]; const p=obj('prepend '+message,1,[''],1100,py,); py+=60; wire(id,0,p); wire(p,0,js); return id }
 const dial=(message,name,x,y,w,lo,hi,start,unit,exponent,hint)=>control({maxclass:'live.dial',numinlets:1,numoutlets:2,outlettype:['','float'],presentation_rect:[x,y,w,48],annotation:hint,annotation_name:name},message,name,{parameter_mmin:lo,parameter_mmax:hi,parameter_initial:[start],parameter_type:0,parameter_unitstyle:unit,parameter_exponent:exponent})
-dial('wet','Dry/Wet',10,12,70,0,100,100,5,1,'0% is equal temperament with no pitch bend. 100% is hybrid intonation.')
+dial('wet','Amount',10,12,70,0,100,100,5,1,'0% is equal temperament with no pitch bend. 100% is hybrid intonation.')
 dial('bendtime','Bend Time',90,12,70,0,5000,150,2,3,'How long held notes take to move when new notes change the harmony.')
 dial('returntime','Return Time',170,12,70,100,60000,4000,2,3,'How long the sounding notes take to drift back to concert pitch together. All the way up is never.')
 dial('chordwindow','Chord Window',250,12,70,0,1000,140,2,2,'Notes this new jump straight to a new pitch, so a loosely played chord settles at once.')

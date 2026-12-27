@@ -6,7 +6,7 @@ A MIDI effect that tunes chords as you play. It passes your notes through and gi
 
 1. Drag `Hybrid Intonation.amxd` onto a MIDI track, before the synth.
 2. The synth must play MPE with a per-note bend range of 48 semitones. For a plugin synth, right-click its title bar in Live and choose Enable MPE Mode, and turn MPE on in the synth too if it has a switch.
-3. Hold C, E and G and sweep Dry/Wet. The E should move by about 10 cents.
+3. Hold C, E and G and sweep Amount. The E should move by about 10 cents.
 
 The controls match the [plugin](../README.md). Return Time all the way up means never. Up to 15 notes sound at once. The sustain pedal is handled in the device, because pedalled notes still count in the tuning. Expression from an MPE controller stays with its note.
 

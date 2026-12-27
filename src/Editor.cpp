@@ -26,7 +26,7 @@ void Editor::setUp(Switch& s, const char* id, const char* name, const char* tip)
 
 Editor::Editor(Processor& x) : AudioProcessorEditor(x), p(x) {
   setLookAndFeel(&look);
-  setUp(wet, "wet", "Dry/Wet", "0% is equal temperament with no pitch bend. 100% is hybrid intonation.");
+  setUp(wet, "wet", "Amount", "0% is equal temperament with no pitch bend. 100% is hybrid intonation.");
   setUp(bend, "bend", "Bend Time", "How long held notes take to move when new notes change the harmony.");
   setUp(back, "return", "Return Time", "How long the sounding notes take to drift back to concert pitch together. Turn it all the way up for never.");
   setUp(snap, "snap", "Chord Window", "Notes this new jump straight to a new pitch, so a loosely played chord settles at once. After that they follow Bend Time.");

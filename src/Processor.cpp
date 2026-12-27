@@ -43,7 +43,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout layout() {
   auto decibels = A().withStringFromValueFunction([](float v, int) { return juce::String(v, 1) + " dB"; });
   auto id = [](const char* s) { return juce::ParameterID(s, 1); };
   juce::AudioProcessorValueTreeState::ParameterLayout l;
-  l.add(std::make_unique<F>(id("wet"), "Dry/Wet", Range(0, 100), 100.f, percent),
+  l.add(std::make_unique<F>(id("wet"), "Amount", Range(0, 100), 100.f, percent),
         std::make_unique<F>(id("bend"), "Bend Time", skewed(0, 5, .3f), .15f, time),
         std::make_unique<F>(id("return"), "Return Time", skewed(.1f, never, 4), 4.f, time),
         std::make_unique<F>(id("snap"), "Chord Window", skewed(0, 1, .2f), .14f, time),
