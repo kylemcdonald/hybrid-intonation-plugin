@@ -152,15 +152,14 @@ function drawTrace() {
 // Circles that swell with the beating, in step with the sound that is leaving the speaker now. The ring is the loudest point.
 function drawBeats(g, w, h, L, R) {
   const t = ctx ? ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) : 0; let i = beats.findLastIndex(m => m.t <= t); if (i < 0) i = 0; const a = beats[i], b = beats[i + 1]; if (!a || !now.length) return;
-  const r = h < 110 ? 9 : 13, size = w < 500 ? 13 : 15; let y = h - r - (h < 110 ? 6 : 12), rows = 1; const text = q => q.rate < .05 ? 'still' : q.rate.toFixed(1) + '/s'; let x = L + 8; g.textAlign = 'left'; g.textBaseline = 'middle';
+  const r = h < 110 ? 9 : 13, size = w < 500 ? 13 : 15; let y = h - r - (h < 110 ? 6 : 12), rows = 1; let x = L + 8; g.textAlign = 'left'; g.textBaseline = 'middle';
   const show = a.beats.filter(q => q.rate <= 20); if (!show.length) return;
-  if (w >= 500) { g.font = '500 14px Schibsted'; const wide = g.measureText('Beats').width; g.fillStyle = PANEL; g.fillRect(x - 6, y - r - 4, wide + 14, 2 * r + 8); g.fillStyle = MUTE; g.fillText('Beats', x, y + 1); x += wide + 12; }
   for (const q of show) {
-    const names = q.keys.map(k => name(k).replace(/-?\d+$/, '')).join('–'), next = b?.beats.find(o => o.keys.join() === q.keys.join()), part = next ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0, swell = q.swell + ((next?.swell ?? q.swell) - q.swell) * part;
-    g.font = `650 ${size}px Schibsted`; const one = g.measureText(names + ' ').width, wide = one + g.measureText('88.8/s').width; if (x + 2 * r + 8 + wide > R) { if (h < 130 || ++rows > 2) break; x = L + 8; y -= 2 * r + 8; }
+    const names = q.keys.map(k => name(k).replace(/-?\d+$/, '')).join(' '), next = b?.beats.find(o => o.keys.join() === q.keys.join()), part = next ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0, swell = q.swell + ((next?.swell ?? q.swell) - q.swell) * part;
+    g.font = `650 ${size}px Schibsted`; const wide = g.measureText(names).width; if (x + 2 * r + 8 + wide > R) { if (h < 130 || ++rows > 2) break; x = L + 8; y -= 2 * r + 8; }
     g.fillStyle = PANEL; g.fillRect(x - 6, y - r - 4, 2 * r + wide + 22, 2 * r + 8);
     g.strokeStyle = MUTE; g.lineWidth = 1; g.beginPath(); g.arc(x + r, y, r, 0, 7); g.stroke(); g.fillStyle = INK; g.beginPath(); g.arc(x + r, y, 2 + (r - 2) * swell, 0, 7); g.fill();
-    g.fillText(names, x + 2 * r + 8, y + 1); g.fillStyle = MUTE; g.fillText(text(q), x + 2 * r + 8 + one, y + 1); x += 2 * r + wide + 24;
+    g.fillText(names, x + 2 * r + 8, y + 1); x += 2 * r + wide + 24;
   }
 }
 function frame() { drawTrace(); if (dirty) { drawKeys(); dirty = now.length > 0; } requestAnimationFrame(frame); }
