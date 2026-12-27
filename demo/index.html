@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Play Hybrid Intonation</title>
+<meta name="description" content="A keyboard that tunes every chord as you play it.">
+<meta name="theme-color" content="#16201d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Hybrid Intonation</h1>
+  <div class="choice" id="sounds" role="group" aria-label="Sound">
+    <button data-kind="sine">Sine</button><button data-kind="strings">Strings</button><button data-kind="woodwind">Woodwind</button><button data-kind="brass">Brass</button>
+  </div>
+  <div class="tools">
+    <button id="example" aria-pressed="false">Play example</button>
+    <button id="midi" hidden>Use MIDI keyboard</button>
+    <a href="https://github.com/kylemcdonald/hybrid-intonation-plugin">Get the plugin</a>
+  </div>
+</header>
+<main>
+  <canvas id="trace" role="img" aria-label="How far each sounding note is bent, in cents, over the last seconds"></canvas>
+  <p id="chord" aria-live="off"></p>
+</main>
+<section id="dials" aria-label="Tuning">
+  <label title="0% is equal temperament with no bending. 100% is hybrid intonation."><span>Dry/Wet</span><output></output><input type="range" data-id="wet" min="0" max="1" step="any"></label>
+  <label title="How long held notes take to move when new notes change the harmony."><span>Bend Time</span><output></output><input type="range" data-id="glide" min="0" max="1" step="any"></label>
+  <label title="How long the sounding notes take to drift back to concert pitch together. All the way up is never."><span>Return Time</span><output></output><input type="range" data-id="home" min="0" max="1" step="any"></label>
+  <label title="Notes this new jump straight to a new pitch, so a loosely played chord settles at once."><span>Chord Window</span><output></output><input type="range" data-id="snap" min="0" max="1" step="any"></label>
+</section>
+<section id="bar" aria-label="Keyboard controls">
+  <button id="down" aria-label="Octave down">◀</button>
+  <button id="equal" aria-pressed="false">Equal temperament</button>
+  <button id="hold" aria-pressed="false">Hold notes</button>
+  <button id="seven" aria-pressed="false" title="Allow ratios with 7, such as 7:4.">Barbershop sevenths</button>
+  <button id="up" aria-label="Octave up">▶</button>
+</section>
+<canvas id="keys" role="img" aria-label="Piano keyboard. The letters A to K also play notes."></canvas>
+<dialog id="intro">
+  <h2>A keyboard that tunes every chord as you play it</h2>
+  <p>On a piano every chord is slightly out of tune. Here each note bends to fit the others, then all of them drift back to concert pitch together. Hold a chord and switch <b>Equal temperament</b> on and off to hear the difference.</p>
+  <p class="desk">Play with the mouse or with the letters A to K. Z and X change octave, and space holds notes.</p>
+  <p class="pad">For chords with four or five fingers on an iPad, turn off <b>Four &amp; Five Finger Gestures</b> in Settings, under Multitasking &amp; Gestures. Otherwise the iPad takes those touches for itself.</p>
+  <button id="start" autofocus>Start playing</button>
+  <p id="problem" role="alert"></p>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

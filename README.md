@@ -6,7 +6,9 @@ An instrument plugin (VST3, and AU on macOS) that tunes itself while you play. E
 
 **Using Ableton Live with your own synth?** Get the [Max for Live device](m4l/README.md) instead. It goes right before any MPE synth and bends the notes on their way in.
 
-**On an iPad?** There is a [MIDI effect for iPad and iPhone](ios/README.md) that works like the Max for Live device. It has no download yet, so you have to build it.
+**[Play it in your browser](https://kylemcdonald.github.io/hybrid-intonation-plugin/)**, on an iPad or with a computer keyboard. Nothing to install.
+
+**Using Logic with your own synth?** Get the MIDI effect, `Hybrid-Intonation-MIDI-for-Logic.zip` on the [release page](https://github.com/kylemcdonald/hybrid-intonation-plugin/releases/latest). It works like the Max for Live device. See [In Logic](#playing-your-own-synths).
 
 **[Download for macOS and Windows](https://github.com/kylemcdonald/hybrid-intonation-plugin/releases/latest)**. The release page has the install steps. Put it on a MIDI track and play.
 
@@ -27,6 +29,7 @@ An instrument plugin (VST3, and AU on macOS) that tunes itself while you play. E
 
 - **MTS-ESP** needs no MIDI routing between tracks. Send the same notes to this plugin and to the synth. The synth has to follow tuning changes during a note, and not all of them do.
 - **In Ableton Live**, the [Max for Live device](m4l/README.md) is the simplest way. It needs no routing.
+- **In Logic**, put Hybrid Intonation MIDI in the MIDI FX slot of a software instrument track. It sends each note on its own channel with its pitch bend. Turn on MPE in the instrument with a bend range of 48 semitones. In Logic's own instruments that is MIDI Mono Mode, On (Common Base Channel 1), with a Mono Mode Pitch Range of 48.
 - **MPE out** needs a host that records or routes a plugin's MIDI output with its channels and pitch bends intact. This has not been tested in Ableton Live. Turn on MPE for the receiving synth.
 
 ## Build
@@ -37,8 +40,12 @@ An instrument plugin (VST3, and AU on macOS) that tunes itself while you play. E
 
 macOS needs Xcode, Windows needs Visual Studio with C++, and Linux needs the packages in JUCE's `docs/Linux Dependencies.md`. CMake downloads JUCE and MTS-ESP. Pushing a `v*` tag builds, tests and releases the macOS and Windows versions.
 
+The MIDI effect is the target `HybridIntonationMidi`. It can also be built [for iPad and iPhone](ios/README.md), without a download for now. `test/au_host.cpp` loads the installed Audio Unit and checks the MIDI it sends.
+
+`demo/` is the browser version. `python3 -m http.server -d demo` runs it, and `node demo/test.mjs` measures its sound. The instruments are simulated, not sampled.
+
 `src/Tuner.h` is the tuner. It has no dependencies. `test/parity.cpp` prints its pitches for a list of notes, to compare with the original JavaScript version.
 
 ## Licence
 
-[AGPLv3](LICENSE), because it uses [JUCE](https://juce.com) under that licence. Retuning other synths uses ODDSound's [MTS-ESP](https://github.com/ODDSound/MTS-ESP).
+[AGPLv3](LICENSE), because it uses [JUCE](https://juce.com) under that licence. The demo's typeface is [Schibsted Grotesk](demo/fonts/OFL.txt). Retuning other synths uses ODDSound's [MTS-ESP](https://github.com/ODDSound/MTS-ESP).

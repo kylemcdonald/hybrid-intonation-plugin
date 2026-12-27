@@ -1,0 +1,1 @@
+{ "name": "Hybrid Intonation", "short_name": "Hybrid", "start_url": "./", "display": "fullscreen", "background_color": "#16201d", "theme_color": "#16201d", "icons": [{ "src": "icon.png", "sizes": "1024x1024", "type": "image/png" }] }
