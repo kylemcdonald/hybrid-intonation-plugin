@@ -23,10 +23,20 @@ jobs:
       - name: Sign ad hoc and check both architectures
         if: runner.os == 'macOS'
         run: |
-          for b in build/HybridIntonation_artefacts/Release/{VST3/*.vst3,AU/*.component}; do
+          for b in build/HybridIntonation_artefacts/Release/{VST3/*.vst3,AU/*.component} build/HybridIntonationMidi_artefacts/Release/AU/*.component; do
             codesign --force --deep -s - "$b"; codesign --verify --deep --strict "$b"
-            lipo "$b/Contents/MacOS/Hybrid Intonation" -verify_arch arm64 x86_64
+            lipo "$b"/Contents/MacOS/* -verify_arch arm64 x86_64
           done
+      - name: Validate the Audio Units
+        if: runner.os == 'macOS'
+        run: |
+          to=~/Library/Audio/Plug-Ins/Components; mkdir -p "$to"
+          cp -R build/HybridIntonation_artefacts/Release/AU/*.component build/HybridIntonationMidi_artefacts/Release/AU/*.component "$to/"
+          killall -9 AudioComponentRegistrar || true
+          for i in $(seq 20); do auval -a 2>/dev/null | grep -q "Hymi Kmcd" && break; sleep 2; done
+          auval -strict -v aumi Hymi Kmcd
+          auval -v aumu Hybi Kmcd
+          build/au_host
       - name: Validate
         run: |
           curl -fsSL -o p.zip "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_${{ matrix.name }}.zip"
@@ -38,6 +48,8 @@ jobs:
           cp -R build/HybridIntonation_artefacts/Release/VST3/*.vst3 stage/
           if [ "$RUNNER_OS" = macOS ]; then
             cp -R build/HybridIntonation_artefacts/Release/AU/*.component stage/
+            mkdir logic; cp LICENSE logic/; cp -R build/HybridIntonationMidi_artefacts/Release/AU/*.component logic/
+            ditto -c -k logic "$out/Hybrid-Intonation-MIDI-for-Logic.zip"
             ditto -c -k stage "$out/Hybrid-Intonation-macOS.zip"
           else
             cd stage; 7z a -tzip "$(cygpath -w "$out/Hybrid-Intonation-Windows.zip")" ./* > /dev/null

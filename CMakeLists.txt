@@ -7,7 +7,7 @@ else()
   set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>") # no Visual C++ runtime to install
-project(HybridIntonation VERSION 1.1.0 LANGUAGES C CXX)
+project(HybridIntonation VERSION 1.2.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -18,15 +18,19 @@ include(FetchContent)
 FetchContent_Declare(juce GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 9.0.7 GIT_SHALLOW ON)
 FetchContent_Declare(mts GIT_REPOSITORY https://github.com/ODDSound/MTS-ESP.git GIT_TAG f214739b8832e7f297cb9970d0c0efbf783f1462)
 set(BUILD_NUMBER 1 CACHE STRING "Each upload to App Store Connect needs a higher one")
-if(CMAKE_GENERATOR STREQUAL "Xcode")
+set(MIDI_NAME "Hybrid Intonation MIDI")
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(MIDI_NAME "Hybrid Intonation")
   set(MIDI_FORMATS AUv3 Standalone)
+elseif(APPLE)
+  set(MIDI_FORMATS AU)
 endif()
 FetchContent_MakeAvailable(juce mts) # MTS-ESP has no CMakeLists.txt, so this only downloads it
 
-# The MIDI effect: an Audio Unit v3 inside a small app, for iPad and iPhone. Only CMake's Xcode generator can build that kind.
-# Elsewhere this is just the code, for the test.
+# The MIDI effect: an Audio Unit for Logic on macOS. For iPad and iPhone it is an Audio Unit v3 inside a small app, which only
+# CMake's Xcode generator can build. Elsewhere this is just the code, for the test.
 juce_add_plugin(HybridIntonationMidi
-  PRODUCT_NAME "Hybrid Intonation" COMPANY_NAME "Kyle McDonald" BUNDLE_ID net.kylemcdonald.hybridintonation.midi VERSION 1.0.0 BUILD_VERSION "${BUILD_NUMBER}"
+  PRODUCT_NAME "${MIDI_NAME}" COMPANY_NAME "Kyle McDonald" BUNDLE_ID net.kylemcdonald.hybridintonation.midi BUILD_VERSION "${BUILD_NUMBER}"
   PLUGIN_MANUFACTURER_CODE Kmcd PLUGIN_CODE Hymi FORMATS ${MIDI_FORMATS} AU_EXPORT_PREFIX HybridIntonationMidiAU
   DESCRIPTION "Tunes chords as you play, with a pitch bend for each note"
   IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/ios/icon.png"
@@ -72,3 +76,9 @@ target_link_libraries(midi_test PRIVATE HybridIntonationMidi)
 target_include_directories(midi_test PRIVATE $<TARGET_PROPERTY:HybridIntonationMidi,INCLUDE_DIRECTORIES>)
 target_compile_definitions(midi_test PRIVATE $<TARGET_PROPERTY:HybridIntonationMidi,COMPILE_DEFINITIONS>)
 add_test(NAME midi COMMAND midi_test)
+
+if(APPLE)
+  # Loads the installed Audio Unit the way a host does and checks the MIDI it sends back. Run it after copying the component into place.
+  add_executable(au_host test/au_host.cpp)
+  target_link_libraries(au_host PRIVATE "-framework AudioToolbox" "-framework CoreMIDI" "-framework CoreFoundation")
+endif()
