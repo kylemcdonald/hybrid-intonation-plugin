@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id), root = document.documentElement;
 const NAMES = 'C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' '), name = k => NAMES[k % 12] + (Math.floor(k / 12) - 1), BLACK = [1, 3, 6, 8, 10];
 const COLOR = NAMES.map((_, i) => `oklch(.8 .125 ${(i * 30 + 235) % 360})`); // a note has the same colour on its key and in the display
 const signed = c => { const n = Math.round(c); return n > 0 ? '+' + n : n < 0 ? '−' + -n : '0'; };
-const css = n => getComputedStyle(root).getPropertyValue(n).trim(), INK = css('--ink'), MUTE = css('--mute'), LINE = css('--line');
+const css = n => getComputedStyle(root).getPropertyValue(n).trim(), INK = css('--ink'), MUTE = css('--mute'), PANEL = css('--panel');
 
 // ---- sound
 let ctx, node, starting; const settings = { wet: 1, glide: .15, home: 4, snap: .14, seven: false, ...NATURAL.sine }; let kind = 'sine';
@@ -116,9 +116,9 @@ function drawKeys() {
 }
 
 // ---- the display: cents from equal temperament, newest at the right, as on the explainer page
-let now = [], last = 0, centre = 0; const lines = new Map(), drift = []; let limit = 22;
+let now = [], last = 0, centre = 0; const beats = []; const lines = new Map(), drift = []; let limit = 22;
 function heard(m) {
-  last = m.t; centre = m.centre; now = m.notes; const live = new Set();
+  last = m.t; centre = m.centre; now = m.notes; beats.push(m); while (beats[0].t < m.t - 1) beats.shift(); const live = new Set();
   for (const [id, key, c] of m.notes) { live.add(id); let l = lines.get(id); if (!l) lines.set(id, l = { key, pts: [] }); l.pts.push([m.t, c]); }
   for (const [id, l] of lines) { l.on = live.has(id); if (!l.on && l.pts.at(-1)[0] < m.t - 40) lines.delete(id); }
   drift.push([m.t, centre]); while (drift[0][0] < m.t - 40) drift.shift(); if (now.length) dirty = true;
@@ -146,8 +146,23 @@ function drawTrace() {
   if (tags.length) { const up = Math.min(0, h - 12 - tags.at(-1).y); tags.forEach(q => q.y += up); const down = Math.max(0, 12 - tags[0].y); tags.forEach(q => q.y += down); }
   for (const q of tags) { g.strokeStyle = g.fillStyle = COLOR[q.k % 12]; g.lineWidth = 1; g.beginPath(); g.moveTo(R + 5, Y(q.c)); g.lineTo(R + 14, q.y); g.stroke(); g.beginPath(); g.arc(R, Y(q.c), 5, 0, 7); g.fill(); g.font = `650 ${Math.max(9, Math.min(w < 500 ? 13 : 16, gap))}px Schibsted`; g.fillText(`${name(q.k)} ${signed(q.c)}`, R + 18, q.y + 1); }
   if (!now.length && !lines.size) { g.fillStyle = MUTE; g.textAlign = 'center'; g.font = '16px Schibsted'; g.fillText('Hold a chord to see how far each note bends', (L + R) / 2, h / 2 - 16); }
+  drawBeats(g, w, h, L, R);
   const r = h < 110 ? '' : ratio(now); $('chord').innerHTML = r ? '<small>Frequencies</small> ' + r : '';
+}
+// Circles that swell with the beating, in step with the sound that is leaving the speaker now. The ring is the loudest point.
+function drawBeats(g, w, h, L, R) {
+  const t = ctx ? ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) : 0; let i = beats.findLastIndex(m => m.t <= t); if (i < 0) i = 0; const a = beats[i], b = beats[i + 1]; if (!a || !now.length) return;
+  const r = h < 110 ? 9 : 13, size = w < 500 ? 13 : 15; let y = h - r - (h < 110 ? 6 : 12), rows = 1; const text = q => q.rate < .05 ? 'still' : q.rate.toFixed(1) + '/s'; let x = L + 8; g.textAlign = 'left'; g.textBaseline = 'middle';
+  const show = a.beats.filter(q => q.rate <= 20); if (!show.length) return;
+  if (w >= 500) { g.font = '500 14px Schibsted'; const wide = g.measureText('Beats').width; g.fillStyle = PANEL; g.fillRect(x - 6, y - r - 4, wide + 14, 2 * r + 8); g.fillStyle = MUTE; g.fillText('Beats', x, y + 1); x += wide + 12; }
+  for (const q of show) {
+    const names = q.keys.map(k => name(k).replace(/-?\d+$/, '')).join('–'), next = b?.beats.find(o => o.keys.join() === q.keys.join()), part = next ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0, swell = q.swell + ((next?.swell ?? q.swell) - q.swell) * part;
+    g.font = `650 ${size}px Schibsted`; const one = g.measureText(names + ' ').width, wide = one + g.measureText('88.8/s').width; if (x + 2 * r + 8 + wide > R) { if (h < 200 || ++rows > 2) break; x = L + 8; y -= 2 * r + 8; }
+    g.fillStyle = PANEL; g.fillRect(x - 6, y - r - 4, 2 * r + wide + 22, 2 * r + 8);
+    g.strokeStyle = MUTE; g.lineWidth = 1; g.beginPath(); g.arc(x + r, y, r, 0, 7); g.stroke(); g.fillStyle = INK; g.beginPath(); g.arc(x + r, y, 2 + (r - 2) * swell, 0, 7); g.fill();
+    g.fillText(names, x + 2 * r + 8, y + 1); g.fillStyle = MUTE; g.fillText(text(q), x + 2 * r + 8 + one, y + 1); x += 2 * r + wide + 24;
+  }
 }
 function frame() { drawTrace(); if (dirty) { drawKeys(); dirty = now.length > 0; } requestAnimationFrame(frame); }
 document.fonts.ready.then(() => dirty = true); $('intro').showModal(); frame();
-window.hybrid = { get notes() { return now; }, get ctx() { return ctx; }, get key() { return { mm: whiteWidth / PER_MM, count }; } }; // for the browser test
+window.hybrid = { get notes() { return now; }, get beats() { return beats.at(-1)?.beats ?? []; }, get ctx() { return ctx; }, get key() { return { mm: whiteWidth / PER_MM, count }; } }; // for the browser test

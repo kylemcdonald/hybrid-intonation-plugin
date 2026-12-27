@@ -42,7 +42,7 @@ macOS needs Xcode, Windows needs Visual Studio with C++, and Linux needs the pac
 
 The MIDI effect is the target `HybridIntonationMidi`. It can also be built [for iPad and iPhone](ios/README.md), without a download for now. `test/au_host.cpp` loads the installed Audio Unit and checks the MIDI it sends.
 
-`demo/` is the browser version. `python3 -m http.server -d demo` runs it, and `node demo/test.mjs` measures its sound. The instruments are simulated, not sampled.
+`demo/` is the browser version. Its small circles swell with the beating between the notes, worked out from the phases that are sounding. `python3 -m http.server -d demo` runs it, and `node demo/test.mjs` measures its sound. The instruments are simulated, not sampled.
 
 `src/Tuner.h` is the tuner. It has no dependencies. `test/parity.cpp` prints its pitches for a list of notes, to compare with the original JavaScript version.
 

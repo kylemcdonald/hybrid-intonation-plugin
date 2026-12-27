@@ -49,6 +49,32 @@ const KINDS = {
   brass: { gain: .16, players: 1, drift: .5, vibrato: [2.2, 5.1, .7], out: 0 },
 };
 
+// Where a chord beats. Two notes beat where harmonic n of one nearly meets harmonic m of the other: they swell and cancel as they
+// slide past each other. Pure sines have no harmonics to meet, but three of them swell when their difference tones nearly agree.
+// Chosen by the keys alone, in equal temperament, so the same circles stay while the tuning changes.
+const FASTEST = 16, beatName = v => v.map(v => v.id).join();
+function findBeats(voices) {
+  const u = [...new Map(voices.map(v => [v.key, v])).values()].sort((a, b) => a.key - b.key), hz = u.map(v => hzOf(v.key)), found = [];
+  if (u.length && u[0].kind === 'sine') {
+    for (let a = 0; a < u.length; a++) for (let b = a + 1; b < u.length; b++) for (let c = b + 1; c < u.length; c++) {
+      const [i, j, rate] = [[1, 1], [2, 1], [1, 2]].map(([i, j]) => [i, j, Math.abs(i * (hz[b] - hz[a]) - j * (hz[c] - hz[b]))]).sort((x, y) => x[2] - y[2])[0];
+      if (rate > .05 && rate < FASTEST) found.push({ voices: [u[a], u[b], u[c]], times: [-i, i + j, -j], strength: 1 / (i * j) / (1 + rate / 8) });
+    }
+  } else {
+    const loud = u.map((v, i) => { const h = Array.from({ length: 8 }, (_, n) => SPECTRUM[v.kind](n + 1, hz[i], v.key, .5)), all = Math.hypot(...h); return h.map(x => x / all); });
+    for (let a = 0; a < u.length; a++) for (let b = a + 1; b < u.length; b++) { let best = null; if ((u[b].key - u[a].key) % 12 === 0) continue;
+      for (let n = 2; n <= 8; n++) for (let m = 1; m < n; m++) { const A = loud[a][n - 1], B = loud[b][m - 1], strength = Math.min(Math.abs(A), Math.abs(B)); if (Math.abs(1200 * Math.log2(n * hz[a] / m / hz[b])) < 45 && Math.abs(n * hz[a] - m * hz[b]) < FASTEST && strength > (best?.strength ?? .01)) best = { voices: [u[a], u[b]], times: [n, -m], level: [A, B], strength }; }
+      if (best) found.push(best); }
+  }
+  return found.sort((a, b) => b.strength - a.strength).slice(0, 4);
+}
+// How far a beat is through its swell right now, 0 to 1, from the phases that are sounding
+function swellOf({ voices, times, level }) {
+  if (!level) return .5 + .5 * Math.cos(TAU / SIZE * voices.reduce((s, v, i) => s + times[i] * v.players[0].phase, 0));
+  let re = 0, im = 0, sum = 0, gap = 0; voices.forEach((v, i) => { const n = Math.abs(times[i]), a = level[i] * v.last / v.players.length; for (const p of v.players) { re += a * Math.cos(TAU / SIZE * n * p.phase); im += a * Math.sin(TAU / SIZE * n * p.phase); } const w = Math.abs(level[i] * v.last); sum += w; gap = Math.abs(gap - w); });
+  return sum > gap ? clamp((Math.hypot(re, im) - gap) / (sum - gap), 0, 1) : 0;
+}
+
 class Voice {
   constructor(id, key, vel, kind) {
     const K = KINDS[kind]; this.id = id; this.key = key; this.kind = kind; this.K = K; this.vel = vel / 127; this.age = 0; this.held = true; this.fast = false;
@@ -63,7 +89,7 @@ class Voice {
 
 class Hybrid extends AudioWorkletProcessor {
   constructor() {
-    super(); this.tuner = new Tuner(); this.tuner.reset(); this.voices = []; this.kind = 'sine'; this.attack = .06; this.release = .35; this.wet = this.goal = 1; this.blocks = 0; this.vib = 0; this.room = 1; this.trim = null;
+    super(); this.tuner = new Tuner(); this.tuner.reset(); this.voices = []; this.kind = 'sine'; this.beats = []; this.beating = ''; this.attack = .06; this.release = .35; this.wet = this.goal = 1; this.blocks = 0; this.vib = 0; this.room = 1; this.trim = null;
     this.tables = {}; for (const k in SPECTRUM) this.tables[k] = makeTables(SPECTRUM[k], sampleRate);
     this.port.onmessage = ({ data: m }) => this.message(m); this.port.postMessage({ ready: true });
   }
@@ -95,7 +121,11 @@ class Hybrid extends AudioWorkletProcessor {
     this.voices = this.voices.filter(v => v.held || v.env > 1e-4);
     // With a long release, fade the quietest ringing notes early so that they can't pile up.
     const ringing = this.voices.filter(v => !v.held && !v.fast); if (ringing.length > 14) ringing.sort((a, b) => a.env - b.env).slice(0, ringing.length - 14).forEach(v => v.fast = true);
-    if (this.blocks % 8 === 0) this.port.postMessage({ t: now, centre: T.R * this.wet, notes: T.v.map(v => [v.id, v.key, v.lam * this.wet]) });
+    if (this.blocks % 8 === 0) {
+      const held = this.voices.filter(v => v.held), which = this.kind + beatName(held); if (which !== this.beating) { this.beating = which; this.beats = findBeats(held); }
+      const beats = this.beats.map(b => ({ keys: b.voices.map(v => v.key), rate: Math.abs(b.voices.reduce((s, v, i) => s + b.times[i] * hzOf(v.key + (v.cents ?? 0) / 100), 0)), swell: swellOf(b) }));
+      this.port.postMessage({ t: now + dt, centre: T.R * this.wet, notes: T.v.map(v => [v.id, v.key, v.lam * this.wet]), beats });
+    }
     return true;
   }
 

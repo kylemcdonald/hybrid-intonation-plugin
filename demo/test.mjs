@@ -45,6 +45,16 @@ for (const kind of [only]) {
 }
 if (only === 'brass') { const r = rig('brass'); r.send({ on: 1, key: 60, vel: 90 }); r.run(.5); r.send({ kind: 'strings' }); r.run(.5); r.send({ off: 1 }); r.run(1.5); check(rms(cut(heard(r)[0], 2.3, 2.45)) < 1e-4, 'Changing instrument under a held note leaves nothing stuck'); }
 if (only === 'sine') { const r = rig('sine', { wet: 0 }); r.run(.3); [60, 64, 67].forEach((key, i) => r.send({ on: i + 1, key, vel: 90 })); r.run(2); const x = heard(r)[0]; check([60, 64, 67].every(k => Math.abs(cents(x, k, 1, .8, 1.8)) < .1), '0% wet is equal temperament'); }
+{ // the circles swell in step with the sound: compare them with the level of the band where the two harmonics meet, or for sines with the peaks of the whole wave
+  const play = (keys, wet) => { const r = rig(only, { wet, home: Infinity }); r.run(.05); keys.forEach((key, i) => r.send({ on: i + 1, key, vel: 90 })); r.run(4); const x = heard(r)[0], seen = r.posts.filter(m => m.beats?.length && m.t > 1 && m.t < 3.8).map(m => [m.t, m.beats[0]]); return { x, seen, rate: mean(seen.map(s => s[1].rate)) }; };
+  const like = (a, b) => { const A = mean(a), B = mean(b); let ab = 0, aa = 0, bb = 0; a.forEach((v, i) => { ab += (v - A) * (b[i] - B); aa += (v - A) ** 2; bb += (b[i] - B) ** 2; }); return ab / Math.sqrt(aa * bb); };
+  const sine = only === 'sine', keys = sine ? [48, 52, 55] : only === 'woodwind' ? [60, 64] : [48, 52], f = 5 * 440 * 2 ** ((keys[0] - 69) / 12), // a low clarinet has too few even harmonics to beat
+     n = (sine ? .05 : .06) * rate | 0;
+  const level = (x, t) => { const s = (t * rate | 0) - (n >> 1); let re = 0, im = 0, top = 0; for (let i = 0; i < n; i++) { const v = x[s + i], w = 1 - Math.cos(2 * Math.PI * i / n), p = 2 * Math.PI * (f + want / 2) * i / rate; re += v * w * Math.cos(p); im += v * w * Math.sin(p); top = Math.max(top, Math.abs(v)); } return sine ? top : Math.hypot(re, im); };
+  const equal = play(keys, 0), tuned = play(keys, 1), want = sine ? 2.81 : only === 'woodwind' ? 10.38 : 5.19, match = like(equal.seen.map(s => s[1].swell), equal.seen.map(s => level(equal.x, s[0])));
+  check(Math.abs(equal.rate - want) < .05 && tuned.rate < want * .06, `${only}: ${equal.seen[0][1].keys} beat ${equal.rate.toFixed(2)} times a second in equal temperament, ${tuned.rate.toFixed(2)} when tuned`);
+  check(match > (only === 'strings' ? .5 : .85), `${only}: the circle follows the sound, correlation ${match.toFixed(2)}`);
+}
 { // attack and release take the time they show, and nothing swells after the release
   const level = (x, t) => rms(cut(x, t, t + .06)), play = (settings, hold, after, keys = [48, 52, 55, 60, 64, 67]) => { const r = rig(only, { wet: 0, ...settings }); r.run(.05); keys.forEach((key, i) => r.send({ on: i + 1, key, vel: 90 })); r.run(hold); keys.forEach((_, i) => r.send({ off: i + 1 })); r.run(after); return heard(r)[0]; };
   const slow = Array.from({ length: TAKES * 3 }, () => play({ attack: 1.5 }, 4, .1, [60])), at = t => Math.sqrt(mean(slow.map(x => level(x, t) ** 2))), end = Math.sqrt(mean([3, 3.2, 3.4, 3.6, 3.8].map(t => at(t) ** 2))), up = at(1.55) / end; check(at(.15) / end < .1 && up > .65 && up < 1.2, `${only}: 1.5 s attack is at ${(up * 100).toFixed(0)}% after 1.5 s`);
