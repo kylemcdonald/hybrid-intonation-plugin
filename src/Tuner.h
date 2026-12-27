@@ -2,8 +2,9 @@
 // It is a port of a JavaScript engine (web/js/engine.js in the project this folder comes from). tools/plugin_parity.mjs
 // there checks that both give the same pitches. Change them together.
 //
-// Each pair of notes has "wells" at the just ratios p:q, 1/(pq) deep. The tuner drops the notes into wells and,
-// where the wells disagree, settles for least squares.
+// Each pair of notes has "wells" at the just ratios p:q. The larger the numbers, the shallower and narrower the well, and
+// fifths and fourths are deepest. The tuner drops the notes into wells and, where the wells disagree, settles for least
+// squares. The depths and widths were chosen by playing 1,265 pieces of real music through the tuner.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -14,7 +15,7 @@
 
 namespace hybrid {
 
-struct Well { double c, k; };              // cents away from equal temperament, depth
+struct Well { double c, k, w2; };          // cents away from equal temperament, depth, squared width
 struct Wells { std::array<Well, 6> w; int n = 0; };
 
 struct Options {
@@ -72,9 +73,9 @@ public:
   }
 
 private:
-  static constexpr double memory = .1, tauMemory = 3, prior = .002, inertia = .004, width2 = 900;
+  static constexpr double memory = .1, tauMemory = 3, prior = .0003, inertia = .2, fresh = .004, width2 = 144; // fresh: inertia of notes that still jump
   struct Ghost { int key; double lam, a, t0; };
-  struct Node { int key; double a, lam; bool tuned; int voice; };
+  struct Node { int key; double a, lam; bool tuned; int voice; double pull; };
   struct Pair { int i, j; double x, s, g; const Wells* w; };
   using X = std::array<double, maxMovers>;
 
@@ -100,7 +101,8 @@ private:
     for (auto [p0, q0] : list) {
       double p = p0, q = q0;
       for (int i = 0; i < d / 12; ++i) { if (std::fmod(q, 2.0) == 0) q /= 2; else p *= 2; }
-      out.w[(size_t) out.n++] = { 1200 * std::log2(p / q) - 100 * d, 1 / (p * q) };
+      double odd = p * q; while (std::fmod(odd, 2.0) == 0) odd /= 2;
+      out.w[(size_t) out.n++] = { 1200 * std::log2(p / q) - 100 * d, std::pow(p * q, -.55) * (odd == 3 ? 6 : 1), width2 * std::pow(p * q, -1.2) };
     }
     return out;
   }
@@ -123,11 +125,11 @@ private:
   void solve(double time) {
     if (!nv) return;
     std::array<Node, maxVoices> all; std::array<Node, maxMovers> mov; std::array<Node, maxVoices + maxGhosts> fix; int n = 0, nf = 0;
-    for (int i = 0; i < nv; ++i) { const auto& x = v[(size_t) i]; all[(size_t) i] = { x.key, std::max(amp(x, time), 1e-3), x.lam, x.tuned, i }; }
+    for (int i = 0; i < nv; ++i) { const auto& x = v[(size_t) i]; all[(size_t) i] = { x.key, std::max(amp(x, time), 1e-3), x.lam, x.tuned, i, time - x.t0 <= o.snap ? fresh : inertia }; }
     sortLoudest(all, nv);
     // The 14 loudest notes can move. Quieter ones hold still, except one that has just started and has no pitch yet.
     for (int i = 0; i < nv; ++i) { const auto& m = all[(size_t) i]; if (i < 14 || (!m.tuned && n < maxMovers)) mov[(size_t) n++] = m; else fix[(size_t) nf++] = m; }
-    for (int i = 0; i < ng; ++i) { const auto& g = ghosts[(size_t) i]; const double a = memory * g.a * std::exp(-(time - g.t0) / tauMemory); if (a > .004) fix[(size_t) nf++] = { g.key, a, g.lam, true, -1 }; }
+    for (int i = 0; i < ng; ++i) { const auto& g = ghosts[(size_t) i]; const double a = memory * g.a * std::exp(-(time - g.t0) / tauMemory); if (a > .004) fix[(size_t) nf++] = { g.key, a, g.lam, true, -1, 0 }; }
     sortLoudest(fix, nf); nf = std::min(nf, maxFixed);
 
     int np = 0; const auto& wells = table[o.seven ? 1 : 0];
@@ -142,14 +144,14 @@ private:
         for (int i = 0; i < n; ++i) {
           const auto& m = mov[(size_t) i]; const double xi = x[(size_t) i];
           std::fill(M[i], M[i] + n + 1, 0.0); M[i][i] += prior; M[i][n] += prior * R; e += prior * (xi - R) * (xi - R) / width2;
-          if (m.tuned) { M[i][i] += inertia * m.a; M[i][n] += inertia * m.a * m.lam; e += inertia * m.a * (xi - m.lam) * (xi - m.lam) / width2; }
+          if (m.tuned) { const double pull = m.pull * m.a; M[i][i] += pull; M[i][n] += pull * m.lam; e += pull * (xi - m.lam) * (xi - m.lam) / width2; }
         }
         for (int q = 0; q < np; ++q) {
           const auto& p = pairs[(size_t) q]; const double D = ((p.j < 0 ? p.x : x[(size_t) p.j]) - x[(size_t) p.i]) * p.s;
           const Well* bi = nullptr; double be = 0;
-          for (int i = 0; i < p.w->n; ++i) { const auto& w = p.w->w[(size_t) i]; const double d = D - w.c, z = w.k * (d * d / width2 - 1); if (z < be) { be = z; bi = &w; } }
+          for (int i = 0; i < p.w->n; ++i) { const auto& w = p.w->w[(size_t) i]; const double d = D - w.c, z = w.k * (d * d / w.w2 - 1); if (z < be) { be = z; bi = &w; } }
           if (!bi) continue;
-          e += p.g * be; const double k = p.g * bi->k, c = bi->c * p.s;
+          e += p.g * be; const double k = p.g * bi->k * width2 / bi->w2, c = bi->c * p.s;
           M[p.i][p.i] += k;
           if (p.j < 0) M[p.i][n] += k * (p.x - c);
           else { M[p.i][p.j] -= k; M[p.j][p.i] -= k; M[p.j][p.j] += k; M[p.i][n] -= k * c; M[p.j][n] += k * c; }
@@ -160,6 +162,7 @@ private:
       return E;
     };
 
+    static constexpr double fifths[12] = {0,-9.8,3.9,-5.9,7.8,-2,11.7,2,-7.8,5.9,-3.9,9.8}; // a chain of pure fifths
     static constexpr double roots[3][12] = { {0,11.7,3.9,15.6,-13.7,-2,-9.8,2,13.7,-15.6,-3.9,-11.7}, {0,11.7,-17.6,15.6,-13.7,-2,9.8,2,13.7,-15.6,17.6,-11.7},
       {0,4.9,3.9,15.6,-13.7,-2,-17.5,2,13.7,-15.6,-31.2,-11.7} };
     X x {}, win {}, b {};
@@ -167,8 +170,9 @@ private:
     double E = run(x, win); const double stay = E;
     for (int r = 0; r < std::min(9, n + nf); ++r) {
       const auto& root = r < n ? mov[(size_t) r] : fix[(size_t) (r - n)]; const double base = root.tuned ? root.lam : R;
-      for (int k = 0; k < (o.seven ? 3 : 2); ++k) {
-        for (int i = 0; i < n; ++i) x[(size_t) i] = base + roots[k][((mov[(size_t) i].key - root.key) % 12 + 12) % 12];
+      for (int k = 0, tries = o.seven ? 4 : 3; k < tries; ++k) {
+        const double* scale = k == tries - 1 ? fifths : roots[k];
+        for (int i = 0; i < n; ++i) x[(size_t) i] = base + scale[((mov[(size_t) i].key - root.key) % 12 + 12) % 12];
         const double e = run(x, b); if (e < E - 1e-9 && e < stay - .02 * std::abs(stay)) { E = e; win = b; }
       }
     }

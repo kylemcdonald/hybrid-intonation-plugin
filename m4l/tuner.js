@@ -1,15 +1,16 @@
 // The gliding tuner for harmonic sounds, in the 2011 JavaScript that Max 8 runs, and quick enough for it.
 // It matches web/js/engine.js in the project this folder comes from, and test.mjs there compares the two.
-var MOVERS = 14, FIXED = 18, WIDTH2 = 900, PRIOR = .002, INERTIA = .004;
+var MOVERS = 14, FIXED = 18, WIDTH2 = 144, PRIOR = .0003, INERTIA = .2, FRESH = .004; // chosen by playing 1,265 pieces of real music through the tuner
 var FIVE = [[1,1], [16,15,25,24], [9,8,10,9], [6,5,32,27], [5,4], [4,3,27,20], [45,32,64,45,25,18,36,25], [3,2,40,27], [8,5], [5,3,27,16], [16,9,9,5], [15,8]];
 var SEVEN = { 2: [8,7], 3: [7,6], 6: [7,5,10,7], 9: [12,7], 10: [7,4] };
-var ROOTS = [[0,11.7,3.9,15.6,-13.7,-2,-9.8,2,13.7,-15.6,-3.9,-11.7], [0,11.7,-17.6,15.6,-13.7,-2,9.8,2,13.7,-15.6,17.6,-11.7], [0,4.9,3.9,15.6,-13.7,-2,-17.5,2,13.7,-15.6,-31.2,-11.7]];
+var ROOTS = [[0,11.7,3.9,15.6,-13.7,-2,-9.8,2,13.7,-15.6,-3.9,-11.7], [0,11.7,-17.6,15.6,-13.7,-2,9.8,2,13.7,-15.6,17.6,-11.7], [0,4.9,3.9,15.6,-13.7,-2,-17.5,2,13.7,-15.6,-31.2,-11.7]], CHAIN = [0,-9.8,3.9,-5.9,7.8,-2,11.7,2,-7.8,5.9,-3.9,9.8]; // CHAIN: nothing but pure fifths
 
-function makeWells(seven) { // interval -> [cents, depth, cents, depth, ...]
+// Intervals of larger numbers pull less and from less far. Fifths and fourths pull most, so that others can't spoil them.
+function makeWells(seven) { // interval -> [cents, depth, squared width, cents, ...]
   var all = [];
   for (var d = 0; d < 128; d++) {
     var pc = d % 12, list = FIVE[pc], w = []; if (seven && SEVEN[pc]) list = list.concat(SEVEN[pc]);
-    for (var i = 0; i < list.length; i += 2) { var p = list[i], q = list[i + 1]; for (var o = (d - pc) / 12; o > 0; o--) if (q % 2 === 0) q /= 2; else p *= 2; w.push(1200 * Math.log(p / q) / Math.LN2 - 100 * d, 1 / (p * q)); }
+    for (var i = 0; i < list.length; i += 2) { var p = list[i], q = list[i + 1]; for (var o = (d - pc) / 12; o > 0; o--) if (q % 2 === 0) q /= 2; else p *= 2; var odd = p * q; while (odd % 2 === 0) odd /= 2; w.push(1200 * Math.log(p / q) / Math.LN2 - 100 * d, Math.pow(p * q, -.55) * (odd === 3 ? 6 : 1), Math.pow(p * q, -1.2)); }
     all.push(w);
   }
   return all;
@@ -47,7 +48,7 @@ Tuner.prototype = {
   // whole: also try other harmonies than the one the notes are in. Needed when notes come and go, and now and then as they fade.
   solve: function (t, whole) {
     var all = [], fixed = [], movers = [], i, v, sw = 0, sx = 0, a;
-    for (i = 0; i < this.v.length; i++) { v = this.v[i]; all.push({ key: v.key, a: Math.max(this.amp(v, t), 1e-3), lam: v.lam, v: v }); }
+    for (i = 0; i < this.v.length; i++) { v = this.v[i]; all.push({ key: v.key, a: Math.max(this.amp(v, t), 1e-3), lam: v.lam, v: v, fresh: t - v.t0 <= this.snap }); }
     this.loudest(all);
     for (i = 0; i < all.length; i++) (i < MOVERS || all[i].lam === null ? movers : fixed).push(all[i]);
     this.remembered(t, fixed); var x = this.settle(movers, fixed, whole);
@@ -74,13 +75,13 @@ Tuner.prototype = {
       for (var it = 0; it < 7; it++) {
         var e = 0, sign = '', row, m, d, p, q, w, z, c, g, h, be, bi, xi;
         for (i = 0; i < n; i++) { row = M[i]; for (k = 0; k <= n; k++) row[k] = 0; m = movers[i]; xi = x[i]; row[i] = PRIOR; row[n] = PRIOR * R; e += PRIOR * (xi - R) * (xi - R) / WIDTH2;
-          if (m.lam !== null) { g = INERTIA * m.a; row[i] += g; row[n] += g * m.lam; e += g * (xi - m.lam) * (xi - m.lam) / WIDTH2; } }
+          if (m.lam !== null) { g = (m.fresh ? FRESH : INERTIA) * m.a; row[i] += g; row[n] += g * m.lam; e += g * (xi - m.lam) * (xi - m.lam) / WIDTH2; } }
         for (p = 0; p < np; p++) {
           i = I[p]; j = J[p]; w = W[p]; d = ((j < 0 ? X[p] : x[j]) - x[i]) * S[p]; be = 0; bi = -1;
-          for (q = 0; q < w.length; q += 2) { z = d - w[q]; z = w[q + 1] * (z * z / WIDTH2 - 1); if (z < be) { be = z; bi = q; } }
+          for (q = 0; q < w.length; q += 3) { z = d - w[q]; z = w[q + 1] * (z * z / (WIDTH2 * w[q + 2]) - 1); if (z < be) { be = z; bi = q; } }
           if (it === 0) sign += bi < 0 ? '-' : bi;
           if (bi < 0) continue;
-          g = G[p]; e += g * be; k = g * w[bi + 1]; c = w[bi] * S[p]; row = M[i]; row[i] += k;
+          g = G[p]; e += g * be; k = g * w[bi + 1] / w[bi + 2]; c = w[bi] * S[p]; row = M[i]; row[i] += k;
           if (j < 0) row[n] += k * (X[p] - c); else { row[j] -= k; row[n] -= k * c; row = M[j]; row[i] -= k; row[j] += k; row[n] += k * c; }
         }
         if (it === 0) { if (seen[sign]) return; seen[sign] = true; }
@@ -95,7 +96,7 @@ Tuner.prototype = {
     run(x); bestX = last; bestE = first = E; if (!whole) return bestX;
     for (roots = 0; roots < 9 && roots < n + nf; roots++) {
       var root = roots < n ? movers[roots] : fixed[roots - n], base = root.lam === null ? R : root.lam;
-      for (var s = 0; s < (this.seven ? 3 : 2); s++) { x = []; for (i = 0; i < n; i++) x[i] = base + ROOTS[s][((movers[i].key - root.key) % 12 + 12) % 12]; run(x); if (last && E < bestE - 1e-9 && E < first - .02 * Math.abs(first)) { bestE = E; bestX = last; } }
+      for (var s = 0, tries = this.seven ? 4 : 3; s < tries; s++) { var scale = s === tries - 1 ? CHAIN : ROOTS[s]; x = []; for (i = 0; i < n; i++) x[i] = base + scale[((movers[i].key - root.key) % 12 + 12) % 12]; run(x); if (last && E < bestE - 1e-9 && E < first - .02 * Math.abs(first)) { bestE = E; bestX = last; } }
     }
     return bestX;
   }

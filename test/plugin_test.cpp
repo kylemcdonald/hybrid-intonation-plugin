@@ -46,13 +46,12 @@ int main(int argc, char** argv) {
   { Rig r; r.set("wet", 0); r.run(2, { on(48), on(55), on(64) }); auto b = r.bends(); double w = 0; for (int k : { 48, 55, 64 }) w = std::max({ w, std::abs(r.cents(k, 1.5)), std::abs(b[k]) });
     check(w < .05, "0% wet is equal temperament, largest error " + str(w)); bool any = false; for (auto& [t, m] : r.midi) any |= m.isPitchWheel() && m.getPitchWheelValue() != 8192; check(!any, "0% wet sends no bends"); }
   { Rig a, b; b.set("wet", 50); for (auto* r : { &a, &b }) r->run(2, { on(48), on(55), on(64) }); check(std::abs(a.cents(64, 1.5) / 2 - b.cents(64, 1.5)) < .1, "50% wet halves the bend: " + str(a.cents(64, 1.5)) + " and " + str(b.cents(64, 1.5))); }
-  { // A held E while C major becomes A major. The 0 ms run shows where it is going.
-    double at[3], before = 0; int i = 0; for (float t : { 0.f, .1f, 1.f }) { Rig r; r.set("bend", t); r.set("snap", 0); r.set("return", 60); r.run(2, { on(60), on(64), on(67) }); before = r.now_(64); r.run(.3, { off(60), off(67), on(57), on(61) }); at[i++] = r.now_(64); }
+  { // Held D and F make a pure third until G and C join them. The 0 ms run shows how far apart they are going.
+    double at[3], before = 0; int i = 0; for (float t : { 0.f, .1f, 1.f }) { Rig r; r.set("bend", t); r.set("snap", 0); r.set("return", 60); r.run(2, { on(62), on(65) }); before = r.now_(65) - r.now_(62); r.run(.3, { on(55), on(60), on(67) }); at[i++] = r.now_(65) - r.now_(62); } // G and C make D and F move apart
     auto left = [&](int k) { return (at[k] - at[0]) / (before - at[0]); };
-    check(std::abs(before - at[0]) > 5, "Held E is asked to move from " + str(before) + " to " + str(at[0]));
-    // The solver also resists change a little, as it does in engine.js, so a bend takes somewhat longer than its label.
+    check(std::abs(before - at[0]) > 5, "Held D and F are asked to change their interval from " + str(before) + " to " + str(at[0]));
     const double fast = -.3 / std::log(left(1)), slow = -.3 / std::log(left(2));
-    check(fast > .1 && fast < .16 && slow > 1 && slow < 1.6, "Bend Time 0.1 s and 1 s really take " + str(fast) + " and " + str(slow) + " s"); }
+    check(fast > .09 && fast < .12 && slow > .9 && slow < 1.15, "Bend Time 0.1 s and 1 s really take " + str(fast) + " and " + str(slow) + " s"); }
   for (float t : { .5f, 3.f }) { // Hold the third alone until the tuner has forgotten the chord, so only the return moves it.
     Rig r; r.set("return", 60); r.run(2, { on(60), on(64), on(67) }); r.run(20, { off(60), off(67) }); const double x = r.now_(64); r.set("return", t); r.run(t); const double y = r.now_(64);
     check(std::abs(y / x - std::exp(-1)) < .01, "Return Time " + str(t) + " s leaves " + str(y / x * 100) + "% of " + str(x) + " cents after that time (36.8 expected)"); }

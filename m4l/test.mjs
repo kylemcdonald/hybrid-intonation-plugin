@@ -2,7 +2,7 @@
 // Two queues stand in for Max's threads: native objects run at once, js runs later. It can't show how Live itself behaves.
 import fs from 'fs'; import path from 'path'; import vm from 'vm'; import {fileURLToPath} from 'url'
 // The original engine is in the project this folder comes from. Elsewhere those comparisons are skipped.
-const {Strings,Tuner}=await import('../../web/js/engine.js').catch(()=>({})); if(!Tuner) console.log('skip  Comparisons with engine.js, which is not here')
+const {Strings,Tuner,TUNED}=await import('../../web/js/engine.js').catch(()=>({})); if(!Tuner) console.log('skip  Comparisons with engine.js, which is not here')
 const file=path.join(path.dirname(fileURLToPath(import.meta.url)),'Hybrid Intonation.amxd'), raw=fs.readFileSync(file)
 let failures=0; const check=(ok,what)=>{ console.log((ok?'ok    ':'FAIL  ')+what); failures+=!ok }, f=x=>x.toFixed(2)
 
@@ -45,7 +45,7 @@ const p=raw.indexOf('mx@c'), files={}; if(raw.toString('latin1',0,4)!=='ampf'||r
 }
 if(Tuner){ // tuner.js against engine.js, on random music with every setting
   const T=vm.createContext({}); vm.runInContext(fs.readFileSync(path.join(path.dirname(file),'tuner.js'),'utf8'),T); let seed=11, worst=0, n=0; const r=k=>(seed=(seed*48271)%2147483647)%k
-  for(const o of [{},{glide:1.5,home:.5},{glide:0,home:Infinity,snap:0},{seven:true},{decay:true,seven:true}]){ const a=new Tuner(new Strings(),{mode:'gliding',decay:false,glide:.15,home:4,snap:.14,...o}), b=Object.assign(new T.Tuner(),o), held=[]; let t=0,id=0
+  for(const o of [{},{glide:1.5,home:.5},{glide:0,home:Infinity,snap:0},{seven:true},{decay:true,seven:true}]){ const a=new Tuner(new Strings(),{...TUNED,mode:'gliding',decay:false,glide:.15,home:4,snap:.14,...o}), b=Object.assign(new T.Tuner(),o), held=[]; let t=0,id=0
     for(let k=0;k<1500;k++){ if(r(6)===0){ if(held.length>9||(held.length&&r(2))){ const x=held.splice(r(held.length),1)[0]; a.noteOff(x,t); b.noteOff(x,t) } else { const key=30+r(60), vel=30+r(90); held.push(++id); a.noteOn(id,key,vel,t); b.noteOn(id,key,vel,t) } } t+=.02; a.tick(t); b.tick(t,true); for(const v of b.v){ worst=Math.max(worst,Math.abs(v.lam-a.v.get(v.id).lam)); n++ } } }
   check(worst<1e-6,`tuner.js matches engine.js on ${n} pitches, largest difference ${worst.toExponential(1)} cents`) }
 const on=(m,...k)=>k.forEach(x=>m.midi(144,x,90)), off=(m,...k)=>k.forEach(x=>m.midi(128,x,0)), cents=m=>m.synth().map(x=>x.bend)
@@ -56,12 +56,12 @@ const on=(m,...k)=>k.forEach(x=>m.midi(144,x,90)), off=(m,...k)=>k.forEach(x=>m.
 { const a=new Max(),b=new Max(); b.set('wet',50); b.run(50); for(const m of [a,b]){ on(m,48,55,64); m.run(1500) } check(Math.abs(cents(a)[2]/2-cents(b)[2])<.6,`50% wet halves the bend: ${f(cents(a)[2])} and ${f(cents(b)[2])}`) }
 { const m=new Max(); on(m,48,55); m.run(1000); on(m,64); const first=m.synth()[2].first; m.run(200); check(Math.abs(first-cents(m)[2])<1.5,`A note added to a chord starts in tune: ${f(first)}, then ${f(cents(m)[2])}`) }
 if(Tuner){ // The bends match the engine run directly with the same events and clock.
-  const m=new Max(0), T=new Tuner(new Strings(),{mode:'gliding',decay:false,glide:.15,home:4,snap:.14}); let id=0; const live=new Map(); let worst=0,n=0; const song=[[0,48,55,64],[700,57,60,65],[1400,55,59,62,67],[2300,48,52,55,72]]; let held=[]
+  const m=new Max(0), T=new Tuner(new Strings(),{...TUNED,mode:'gliding',decay:false,glide:.15,home:4,snap:.14}); let id=0; const live=new Map(); let worst=0,n=0; const song=[[0,48,55,64],[700,57,60,65],[1400,55,59,62,67],[2300,48,52,55,72]]; let held=[]
   for(let k=0;k<3200;k++){ const s=song.find(x=>x[0]===k); if(s){ const now=m.time/1000; for(const x of held){ off(m,x); T.noteOff(live.get(x),now) } held=s.slice(1); for(const x of held){ on(m,x); live.set(x,++id); T.noteOn(id,x,90,now) } m.drain() } m.time++; if(m.time%20===0){ m.metro(); T.tick(m.time/1000) } m.drain()
     if(k%50===49){ const got=m.synth(); for(const x of got){ worst=Math.max(worst,Math.abs(x.bend-T.v.get(live.get(x.key)).lam)); n++ } if(got.length!==held.length) worst=Infinity } }
   check(worst<.31,`${n} bends match the engine to ${f(worst)} cents (one MIDI bend step is 0.59)`) }
 { const m=new Max(); m.set('returntime',60000); m.run(20); on(m,60,64,67); m.run(2000); off(m,60,67); m.run(15000); const x=cents(m)[0]; m.set('returntime',1000); m.run(1000); const y=cents(m)[0]; check(Math.abs(x)>5&&Math.abs(y/x-.37)<.08,`Return Time 1 s takes ${f(x)} to ${f(y)} cents in 1 s, and Never had held it for 15 s`) }
-{ const got=[]; for(const ms of [50,1000]){ const m=new Max(); m.set('bendtime',ms); m.set('chordwindow',0); m.run(20); on(m,60,64,67); m.run(2000); off(m,60,67); on(m,57,61); m.run(200); got.push(m.synth().find(x=>x.key===64).bend) } check(got[0]-got[1]>3,`Held E 0.2 s after the chord changes: ${f(got[0])} with a 50 ms Bend Time, ${f(got[1])} with 1 s`) }
+{ const got=[]; for(const ms of [50,1000]){ const m=new Max(); m.set('bendtime',ms); m.set('chordwindow',0); m.run(20); on(m,62,65); m.run(2000); on(m,55,60,67); m.run(200); const [d,e]=[62,65].map(k=>m.synth().find(x=>x.key===k).bend); got.push(e-d) } check(Math.abs(got[0]-got[1])>3,`Held D and F, 0.2 s after G and C join them, are apart by 300 cents and ${f(got[0])} with a 50 ms Bend Time, ${f(got[1])} with 1 s`) }
 { const m=new Max(); m.midi(176,64,127); on(m,60,64); m.run(100); off(m,60,64); m.run(300); const a=m.synth().length; m.midi(176,64,0); m.run(50); check(a===2&&m.synth().length===0&&!m.out.some(x=>x.m[0]===176&&x.m[1]===64),'Pedal holds the notes and their tuning, then lets go') }
 { const m=new Max(); m.midi(178,74,100); m.midi(210,33); m.midi(146,60,90); m.midi(147,64,90); m.run(300); const before=cents(m); m.midi(226,0,72); m.midi(211,55); m.run(20); const s=m.synth(); check(Math.abs(s[0].bend-before[0]-600)<2&&Math.abs(s[1].bend-before[1])<2,'A bend played on one MPE note adds to that note only: '+s.map(x=>f(x.bend)).join(' and ')); check(s[0].slide===100&&s[0].press===33&&s[1].press===55,'Pressure and slide stay with their notes') }
 { const m=new Max(); on(m,60,64); m.run(100); m.midi(224,0,96); m.midi(176,1,70); m.midi(176,101,0); m.run(20); check(m.out.some(x=>x.m.join()==='224,0,96')&&m.out.some(x=>x.m.join()==='176,1,70')&&!m.out.some(x=>x.m[1]===101),'Ordinary pitch wheel and mod wheel go to every note') }
