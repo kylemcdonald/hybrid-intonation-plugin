@@ -22,6 +22,7 @@ private:
   Knob wet, bend, back, snap, volume; Switch seven, fade, mpe, mts;
   juce::ComboBox sound; std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> soundLink;
   juce::TextButton recentre { "Reset pitch" }; juce::Label status;
-  juce::Rectangle<int> meter;
+  void layOutMidiOnly();
+  juce::Rectangle<int> meter; bool showTitle = true;
   juce::TooltipWindow tips { this, 500 };
 };

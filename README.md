@@ -6,6 +6,8 @@ An instrument plugin (VST3, and AU on macOS) that tunes itself while you play. E
 
 **Using Ableton Live with your own synth?** Get the [Max for Live device](m4l/README.md) instead. It goes right before any MPE synth and bends the notes on their way in.
 
+**On an iPad?** There is a [MIDI effect for iPad and iPhone](ios/README.md) that works like the Max for Live device. It has no download yet, so you have to build it.
+
 **[Download for macOS and Windows](https://github.com/kylemcdonald/hybrid-intonation-plugin/releases/latest)**. The release page has the install steps. Put it on a MIDI track and play.
 
 | Control | What it does |
